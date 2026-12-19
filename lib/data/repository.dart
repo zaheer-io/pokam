@@ -98,6 +98,23 @@ class SupabaseRepository implements PokamRepository {
     ) as Map,
   );
 
+  Future<PokamData> moderateV2({
+    String action = 'queue',
+    String? target,
+    bool enabled = true,
+    String? note,
+  }) async => PokamData.from(
+    await client.rpc(
+      'pokam_moderate_v2',
+      params: {
+        'action': action,
+        'target': target,
+        'enabled': enabled,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    ) as Map,
+  );
+
   Future<String?> photoUrl() async {
     final response = await client.functions.invoke(
       'account',
@@ -313,6 +330,8 @@ class DemoRepository implements PokamRepository {
         'lifecycle_enabled': true,
         'lifecycle_v2': true,
         'notifications_enabled': true,
+        'safety_v2': true,
+        'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
             .where((n) => n['read_at'] == null)
             .length,
@@ -779,6 +798,74 @@ class DemoRepository implements PokamRepository {
             )..remove(token);
             state['device_tokens'] = tokens;
           }
+        case 'report_safety':
+          final reports = rows(state['reports']);
+          final cat = (data['category'] as String?) ?? 'other';
+          final sev = cat == 'safety'
+              ? 'high'
+              : (cat == 'harassment' || cat == 'impersonation')
+              ? 'medium'
+              : 'low';
+          if (reports.any(
+            (r) =>
+                r['target_plan_id'] == data['target_plan_id'] &&
+                r['user_id'] == data['user_id'] &&
+                r['message_id'] == data['message_id'],
+          )) {
+            throw StateError('You already submitted this report.');
+          }
+          reports.add({
+            'id': _id(),
+            'category': cat,
+            'severity': sev,
+            'status': 'pending',
+            'reason': (data['reason'] as String?)?.trim() ?? cat,
+            'target_plan_id': data['target_plan_id'],
+            'user_id': data['user_id'],
+            'message_id': data['message_id'],
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          });
+          state['reports'] = reports;
+          result = {'severity': sev};
+        case 'my_reports':
+          return {'reports': rows(state['reports']).reversed.toList()};
+        case 'appeal_report':
+          final note = (data['note'] as String?)?.trim() ?? '';
+          if (note.isEmpty) {
+            throw StateError('Add a short note for your appeal.');
+          }
+          final reports = rows(state['reports']);
+          final found = reports
+              .where((r) => r['id'] == data['report_id'])
+              .firstOrNull;
+          if (found == null) {
+            throw StateError('This report cannot be appealed.');
+          }
+          found['appeal_note'] = note;
+          found['status'] = 'appealed';
+          state['reports'] = reports;
+        case 'trusted_contacts':
+          return {'contacts': rows(state['trusted_contacts'])};
+        case 'add_trusted_contact':
+          final contacts = rows(state['trusted_contacts']);
+          final name = (data['name'] as String?)?.trim() ?? '';
+          final phone = (data['phone'] as String?)?.trim() ?? '';
+          if (name.isEmpty ||
+              !RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(phone)) {
+            throw StateError(
+              'Enter a name and phone number with country code (e.g. +91...).',
+            );
+          }
+          if (contacts.length >= 5) {
+            throw StateError('You can save up to five trusted contacts.');
+          }
+          contacts.removeWhere((c) => c['phone'] == phone);
+          contacts.add({'id': _id(), 'name': name, 'phone': phone});
+          state['trusted_contacts'] = contacts;
+        case 'delete_trusted_contact':
+          final contacts = rows(state['trusted_contacts'])
+            ..removeWhere((c) => c['id'] == data['contact_id']);
+          state['trusted_contacts'] = contacts;
         default:
           throw StateError('Unknown action: $action');
       }

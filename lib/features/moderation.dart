@@ -16,10 +16,44 @@ class _ModerationState extends State<Moderation> {
   bool busy = false;
 
   Future<void> run(String action, String id, {bool enabled = true}) async {
+    final controller = TextEditingController();
+    final note = action == 'queue'
+        ? null
+        : await showDialog<String>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(tr(ctx, 'Moderation note', 'മോഡറേഷൻ കുറിപ്പ്')),
+              content: TextField(
+                controller: controller,
+                maxLength: 300,
+                decoration: InputDecoration(
+                  labelText: tr(ctx, 'Reason (optional)', 'കാരണം (നിർബന്ധമില്ല)'),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(tr(ctx, 'Cancel', 'റദ്ദാക്കുക')),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+                  child: Text(tr(ctx, 'Confirm', 'ഉറപ്പാക്കുക')),
+                ),
+              ],
+            ),
+          );
+    controller.dispose();
+    if (action != 'queue' && note == null) return;
+    if (!mounted) return;
     setState(() => busy = true);
     await guard(context, () async {
-      await widget.repo.moderate(action: action, target: id, enabled: enabled);
-      final fresh = await widget.repo.moderate();
+      await widget.repo.moderateV2(
+        action: action,
+        target: id,
+        enabled: enabled,
+        note: note,
+      );
+      final fresh = await widget.repo.moderateV2();
       if (mounted) setState(() => queue = fresh);
     });
     if (mounted) setState(() => busy = false);
@@ -52,11 +86,33 @@ class _ModerationState extends State<Moderation> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    (report['title'] ?? report['name']) as String,
-                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (report['title'] ?? report['name'] ?? 'Message report')
+                              as String,
+                          style: const TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      if (report['severity'] != null)
+                        Text(
+                          (report['severity'] as String).toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: muted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
                   ),
                   Text(report['reason'] as String),
+                  if (report['appeal_note'] is String &&
+                      (report['appeal_note'] as String).isNotEmpty)
+                    Text(
+                      '${tr(context, 'Appeal:', 'അപ്പീൽ:')} ${report['appeal_note']}',
+                      style: const TextStyle(color: muted),
+                    ),
                   Wrap(
                     spacing: 6,
                     children: [

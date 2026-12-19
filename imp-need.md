@@ -68,3 +68,30 @@ This file tracks **what has been implemented** in each phase and **what is neede
   - `FCM_SERVICE_ACCOUNT_JSON` (and Apple APNs key for iOS push)
 - [ ] Deploy `supabase functions deploy notify` and schedule `pg_cron` (or external scheduler) for `expire_ephemeral_data()` + `notify`.
 - [ ] Configure **custom SMTP** in Supabase Auth for real email confirmation & password reset links (and approve transition off auto-confirm).
+
+---
+
+## Phase 3 — P0: Trust, Moderation & Meetup Safety Hardening
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000400_trust_moderation_safety.sql`
+  - Extended `pokam_private.reports` with `target_message_id`, `category`, `severity` (`high`/`medium`/`low`), `appeal_note`, `resolution_note`, `resolved_by`, `resolved_at`, expanded status check (`pending`, `reviewing`, `reviewed`, `actioned`, `dismissed`, `appealed`), and deduplication index across plan/user/message targets.
+  - Added RLS-protected `pokam_private.moderation_actions` audit log.
+  - Added RLS-protected `pokam_private.trusted_contacts` (up to 5 contacts per user, strict phone validation).
+  - Layered `public.pokam` over `pokam_private.pokam_v3` adding: `report_safety`, `my_reports`, `appeal_report`, `trusted_contacts`, `add_trusted_contact`, `delete_trusted_contact`, plus `safety_v2: true` and `trusted_contacts` in `home`.
+  - Added `public.pokam_moderate_v2` (severity-first triage, appeal priority, resolution note, and audit logging; existing `pokam_moderate` preserved for compatibility).
+- **Flutter UI:**
+  - Added `lib/features/safety.dart` (`MyReportsScreen`, `TrustedContactsScreen`, `showNeedHelpSheet` with `112` dialer shortcut and honest `"Open SMS draft"` labeling).
+  - Updated `lib/features/moderation.dart` to show severity, appeal notes, optional moderation reason dialog, and call `moderateV2`.
+  - Updated `lib/features/plans.dart` with public-venue safety prompt on Create Plan, `"Need help?"` button + `"Open SMS draft"` label on Plan Detail, and message-level report button in `PlanChat`.
+  - Wired **Trusted contacts** and **My reports** into Profile (`lib/main.dart`) and added matching mock actions in `lib/data/repository.dart`.
+- **Tests:** Added `supabase/tests/trust_moderation_safety.sql` and 2 Flutter tests (13/13 passing).
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000400_trust_moderation_safety.sql` to **staging** Supabase after `000300`.
+- [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/trust_moderation_safety.sql`.
+- [ ] Policy decisions to confirm before public beta:
+  - Minimum 3 participants for first-time stranger meetups (or keep 2).
+  - Support email address / moderation response target (do not claim 24/7 unless staffed).
+  - Retention period for safety reports & moderation audit records (independent of 24h chat expiry).
+

@@ -256,4 +256,68 @@ void main() {
     expect(find.text('Notifications'), findsOneWidget);
     expect(find.textContaining('No notifications yet'), findsOneWidget);
   });
+
+  test(
+    'report_safety assigns severity, prevents duplicates, and supports appeals',
+    () async {
+      final repo = DemoRepository(prefs);
+      final res = await repo.run('report_safety', {
+        'message_id': 'msg-1',
+        'category': 'safety',
+        'reason': 'Unsafe message',
+      });
+      expect(res['severity'], 'high');
+      await expectLater(
+        repo.run('report_safety', {
+          'message_id': 'msg-1',
+          'category': 'safety',
+          'reason': 'Duplicate',
+        }),
+        throwsStateError,
+      );
+      final myReports = rows((await repo.run('my_reports'))['reports']);
+      expect(myReports.length, 1);
+      final rid = myReports.first['id'] as String;
+      await repo.run('appeal_report', {
+        'report_id': rid,
+        'note': 'Please review again',
+      });
+      final after = rows((await repo.run('my_reports'))['reports']).first;
+      expect(after['status'], 'appealed');
+      expect(after['appeal_note'], 'Please review again');
+    },
+  );
+
+  test(
+    'trusted_contacts validates phone format and enforces max 5',
+    () async {
+      final repo = DemoRepository(prefs);
+      await expectLater(
+        repo.run('add_trusted_contact', {'name': 'Mom', 'phone': '9876543210'}),
+        throwsStateError,
+      );
+      for (var i = 0; i < 5; i++) {
+        await repo.run('add_trusted_contact', {
+          'name': 'Contact $i',
+          'phone': '+91987654321$i',
+        });
+      }
+      await expectLater(
+        repo.run('add_trusted_contact', {
+          'name': 'Extra',
+          'phone': '+919876543299',
+        }),
+        throwsStateError,
+      );
+      final list = rows((await repo.run('trusted_contacts'))['contacts']);
+      expect(list.length, 5);
+      await repo.run('delete_trusted_contact', {
+        'contact_id': list.first['id'],
+      });
+      expect(
+        rows((await repo.run('trusted_contacts'))['contacts']).length,
+        4,
+      );
+    },
+  );
 }

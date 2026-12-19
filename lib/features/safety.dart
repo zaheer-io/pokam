@@ -1,0 +1,408 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/ui.dart';
+import '../data/repository.dart';
+
+class MyReportsScreen extends StatefulWidget {
+  const MyReportsScreen({super.key, required this.repo});
+  final PokamRepository repo;
+  @override
+  State<MyReportsScreen> createState() => _MyReportsScreenState();
+}
+
+class _MyReportsScreenState extends State<MyReportsScreen> {
+  List<PokamData> items = [];
+  bool loading = true;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    setState(() => loading = true);
+    try {
+      final res = await widget.repo.run('my_reports');
+      if (!mounted) return;
+      setState(() {
+        items = rows(res['reports']);
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> appeal(PokamData report) async {
+    final controller = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(ctx, 'Appeal report decision', 'അപ്പീൽ സമർപ്പിക്കുക')),
+        content: TextField(
+          controller: controller,
+          maxLength: 300,
+          maxLines: 3,
+          decoration: InputDecoration(
+            labelText: tr(ctx, 'Why should we re-review?', 'കാരണം എഴുതുക'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr(ctx, 'Cancel', 'റദ്ദാക്കുക')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: Text(tr(ctx, 'Submit appeal', 'അപ്പീൽ അയയ്ക്കുക')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (note == null || note.isEmpty || !mounted) return;
+    setState(() => busy = true);
+    await guard(context, () async {
+      await widget.repo.run('appeal_report', {
+        'report_id': report['id'],
+        'note': note,
+      });
+      await load();
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr(context, 'My reports', 'എന്റെ റിപ്പോർട്ടുകൾ')),
+      ),
+      body: RefreshIndicator(
+        onRefresh: load,
+        child: loading
+            ? const Center(child: CircularProgressIndicator())
+            : items.isEmpty
+            ? Content(
+                children: [
+                  Panel(
+                    child: Text(
+                      tr(
+                        context,
+                        'You have not submitted any reports.',
+                        'നിങ്ങൾ ഇതുവരെ റിപ്പോർട്ടുകൾ സമർപ്പിച്ചിട്ടില്ല.',
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : ListView.separated(
+                padding: const EdgeInsets.all(16),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                itemBuilder: (context, index) {
+                  final r = items[index];
+                  final status = (r['status'] as String?) ?? 'pending';
+                  final canAppeal = [
+                    'reviewed',
+                    'actioned',
+                    'dismissed',
+                  ].contains(status);
+                  return Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${(r['category'] ?? 'other').toString().toUpperCase()} · $status',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              (r['severity'] ?? 'low').toString().toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: muted,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (r['resolution_note'] is String &&
+                            (r['resolution_note'] as String).isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text('${r['resolution_note']}'),
+                        ],
+                        if (r['appeal_note'] is String &&
+                            (r['appeal_note'] as String).isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            '${tr(context, 'Appeal:', 'അപ്പീൽ:')} ${r['appeal_note']}',
+                            style: const TextStyle(color: muted),
+                          ),
+                        ],
+                        if (canAppeal) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: busy ? null : () => appeal(r),
+                            child: Text(
+                              tr(context, 'Request re-review', 'വീണ്ടും പരിശോധിക്കുക'),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
+
+class TrustedContactsScreen extends StatefulWidget {
+  const TrustedContactsScreen({super.key, required this.repo});
+  final PokamRepository repo;
+  @override
+  State<TrustedContactsScreen> createState() => _TrustedContactsScreenState();
+}
+
+class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
+  final nameCtrl = TextEditingController();
+  final phoneCtrl = TextEditingController(text: '+91');
+  List<PokamData> contacts = [];
+  bool loading = true;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    nameCtrl.dispose();
+    phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    setState(() => loading = true);
+    try {
+      final res = await widget.repo.run('trusted_contacts');
+      if (!mounted) return;
+      setState(() {
+        contacts = rows(res['contacts']);
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> add() async {
+    setState(() => busy = true);
+    await guard(context, () async {
+      await widget.repo.run('add_trusted_contact', {
+        'name': nameCtrl.text.trim(),
+        'phone': phoneCtrl.text.trim(),
+      });
+      nameCtrl.clear();
+      phoneCtrl.text = '+91';
+      await load();
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> remove(String id) async {
+    setState(() => busy = true);
+    await guard(context, () async {
+      await widget.repo.run('delete_trusted_contact', {'contact_id': id});
+      await load();
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr(context, 'Trusted contacts', 'വിശ്വസ്ത കോൺടാക്റ്റുകൾ')),
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : Content(
+              children: [
+                Text(
+                  tr(
+                    context,
+                    'Add up to 5 people you trust. Phone numbers stay private and are only used when you open an SMS draft.',
+                    'നിങ്ങൾ വിശ്വസിക്കുന്ന 5 പേരെ വരെ ചേർക്കാം. എസ്എംഎസ് ഡ്രാഫ്റ്റ് തുറക്കുമ്പോൾ മാത്രം ഉപയോഗിക്കും.',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final c in contacts) ...[
+                  Panel(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (c['name'] as String?) ?? '',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text((c['phone'] as String?) ?? ''),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: tr(context, 'Remove', 'നീക്കം ചെയ്യുക'),
+                          onPressed: busy
+                              ? null
+                              : () => remove(c['id'] as String),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                if (contacts.length < 5)
+                  Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: nameCtrl,
+                          maxLength: 60,
+                          decoration: InputDecoration(
+                            labelText: tr(context, 'Name', 'പേര്'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            labelText: tr(
+                              context,
+                              'Phone (+91...)',
+                              'ഫോൺ (+91...)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: busy ? null : add,
+                          child: Text(
+                            tr(context, 'Add contact', 'കോൺടാക്റ്റ് ചേർക്കുക'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+Future<void> showNeedHelpSheet(
+  BuildContext context, {
+  required PokamData plan,
+  required List<PokamData> contacts,
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (sheet) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr(sheet, 'Need help?', 'സഹായം വേണോ?'),
+            style: Theme.of(sheet).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            tr(
+              sheet,
+              'Pokam does not run a live emergency dispatch. Use your SMS app or dial emergency services directly.',
+              'പോക്കാം നേരിട്ട് എമർജൻസി സർവീസ് നൽകുന്നില്ല. എസ്എംഎസ് അല്ലെങ്കിൽ എമർജൻസി നമ്പർ നേരിട്ട് വിളിക്കുക.',
+            ),
+            style: const TextStyle(color: muted),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => guard(sheet, () async {
+              final failure = tr(
+                sheet,
+                'Unable to open phone app.',
+                'ഫോൺ ആപ്പ് തുറക്കാനായില്ല.',
+              );
+              final uri = Uri(scheme: 'tel', path: '112');
+              if (!await launchUrl(uri)) {
+                throw StateError(failure);
+              }
+            }),
+            icon: const Icon(Icons.call_outlined),
+            label: Text(
+              tr(sheet, 'Call emergency (112)', 'എമർജൻസി (112) വിളിക്കുക'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (contacts.isEmpty)
+            Text(
+              tr(
+                sheet,
+                'Add trusted contacts in Profile to prepare a quick SMS draft.',
+                'വേഗത്തിൽ എസ്എംഎസ് ഡ്രാഫ്റ്റ് തയ്യാറാക്കാൻ പ്രൊഫൈലിൽ വിശ്വസ്ത കോൺടാക്റ്റുകൾ ചേർക്കുക.',
+              ),
+            )
+          else
+            for (final c in contacts) ...[
+              OutlinedButton.icon(
+                onPressed: () => guard(sheet, () async {
+                  final failure = tr(
+                    sheet,
+                    'Unable to open your SMS app.',
+                    'എസ്എംഎസ് ആപ്പ് തുറക്കാനായില്ല.',
+                  );
+                  final body =
+                      '${tr(sheet, 'Check-in from Pokam', 'പോക്കാം ചെക്ക്-ഇൻ')}: '
+                      '${plan['title']} · ${plan['exact_place'] ?? plan['area_name']}';
+                  final uri = Uri(
+                    scheme: 'sms',
+                    path: c['phone'] as String,
+                    query: 'body=${Uri.encodeComponent(body)}',
+                  );
+                  if (!await launchUrl(uri)) {
+                    throw StateError(failure);
+                  }
+                }),
+                icon: const Icon(Icons.sms_outlined),
+                label: Text(
+                  '${tr(sheet, 'Open SMS draft', 'എസ്എംഎസ് ഡ്രാഫ്റ്റ് തുറക്കുക')} · ${c['name']}',
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+        ],
+      ),
+    ),
+  ),
+);

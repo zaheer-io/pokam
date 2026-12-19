@@ -8,6 +8,7 @@ import '../core/area_map.dart';
 import '../core/ui.dart';
 import '../data/repository.dart';
 import 'discover.dart';
+import 'safety.dart';
 
 class CreatePlan extends StatefulWidget {
   const CreatePlan({
@@ -291,6 +292,15 @@ class _CreatePlanState extends State<CreatePlan> {
           Text(
             tr(
               context,
+              'Choose a populated public place (cafe, park, turf). Avoid private homes for first-time meetups.',
+              'ജനസാന്നിധ്യമുള്ള പൊതുസ്ഥലം തിരഞ്ഞെടുക്കുക. സ്വകാര്യ വീടുകൾ ഒഴിവാക്കുക.',
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            tr(
+              context,
               'Tap the map to choose an approximate area. The exact place is visible to approved members.',
               'ഏകദേശ പ്രദേശം തിരഞ്ഞെടുക്കാൻ മാപ്പിൽ തൊടുക. കൃത്യമായ സ്ഥലം അംഗീകൃത അംഗങ്ങൾക്ക് കാണാം.',
             ),
@@ -429,14 +439,18 @@ class PlanDetail extends StatefulWidget {
     required this.initial,
     this.lifecycleEnabled = false,
     this.lifecycleV2 = false,
+    this.safetyV2 = false,
     required this.contact,
+    this.trustedContacts = const [],
     this.available = const [],
   });
   final PokamRepository repo;
   final PokamData initial;
   final bool lifecycleEnabled;
   final bool lifecycleV2;
+  final bool safetyV2;
   final PokamData? contact;
+  final List<PokamData> trustedContacts;
   final List<PokamData> available;
   @override
   State<PlanDetail> createState() => _PlanDetailState();
@@ -863,9 +877,24 @@ class _PlanDetailState extends State<PlanDetail> {
                 onPressed: share,
                 icon: const Icon(Icons.sms_outlined),
                 label: Text(
-                  tr(context, 'I’m at the plan', 'ഞാൻ പ്ലാനിന്റെ സ്ഥലത്താണ്'),
+                  tr(context, 'Open SMS draft', 'എസ്എംഎസ് ഡ്രാഫ്റ്റ് തുറക്കുക'),
                 ),
               ),
+              if (widget.safetyV2)
+                OutlinedButton.icon(
+                  onPressed: () => showNeedHelpSheet(
+                    context,
+                    plan: plan,
+                    contacts: [
+                      if (widget.trustedContacts.isNotEmpty)
+                        ...widget.trustedContacts
+                      else if (widget.contact != null)
+                        widget.contact!,
+                    ],
+                  ),
+                  icon: const Icon(Icons.shield_outlined),
+                  label: Text(tr(context, 'Need help?', 'സഹായം വേണോ?')),
+                ),
               if (ended)
                 OutlinedButton.icon(
                   icon: const Icon(Icons.fact_check_outlined),
@@ -1309,12 +1338,60 @@ class _PlanChatState extends State<PlanChat> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                message['name'] as String,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: green,
-                                ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    message['name'] as String,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: green,
+                                    ),
+                                  ),
+                                  if (message['user_id'] !=
+                                      widget.repo.userId) ...[
+                                    const SizedBox(width: 6),
+                                    InkWell(
+                                      onTap: () => guard(context, () async {
+                                        final reason = await showDialog<String>(
+                                          context: context,
+                                          builder: (_) =>
+                                              const _SafetyDialog('user'),
+                                        );
+                                        if (reason == null || !context.mounted) {
+                                          return;
+                                        }
+                                        await widget.repo.run('report_safety', {
+                                          'message_id': message['id'],
+                                          'category': reason.contains(':')
+                                              ? reason.split(':').first
+                                              : 'other',
+                                          'reason': reason,
+                                        });
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                tr(
+                                                  context,
+                                                  'Report submitted',
+                                                  'റിപ്പോർട്ട് അയച്ചു',
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      }),
+                                      child: const Icon(
+                                        Icons.flag_outlined,
+                                        size: 14,
+                                        color: muted,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                               Text(message['text'] as String),
                             ],

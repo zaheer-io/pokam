@@ -18,6 +18,7 @@ import 'features/discover.dart';
 import 'features/moderation.dart';
 import 'features/notifications.dart';
 import 'features/plans.dart';
+import 'features/safety.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -269,7 +270,9 @@ class _ShellState extends State<Shell> {
           initial: plan,
           lifecycleEnabled: home['lifecycle_enabled'] == true,
           lifecycleV2: home['lifecycle_v2'] == true,
+          safetyV2: home['safety_v2'] == true,
           contact: home['contact'] as PokamData?,
+          trustedContacts: rows(home['trusted_contacts']),
           available: rows(home['available']),
         ),
       ),
@@ -634,6 +637,40 @@ class _ShellState extends State<Shell> {
                         ),
                       ),
                     ),
+                    if (home['safety_v2'] == true) ...[
+                      ListTile(
+                        leading: const Icon(Icons.shield_outlined),
+                        title: Text(
+                          tr(
+                            context,
+                            'Trusted contacts',
+                            'വിശ്വസ്ത കോൺടാക്റ്റുകൾ',
+                          ),
+                        ),
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  TrustedContactsScreen(repo: widget.repo),
+                            ),
+                          );
+                          await refresh();
+                        },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.flag_outlined),
+                        title: Text(
+                          tr(context, 'My reports', 'എന്റെ റിപ്പോർട്ടുകൾ'),
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => MyReportsScreen(repo: widget.repo),
+                          ),
+                        ),
+                      ),
+                    ],
                     ListTile(
                       leading: const Icon(Icons.language_outlined),
                       onTap: widget.toggleLanguage,
