@@ -32,7 +32,18 @@ class _CreatePlanState extends State<CreatePlan> {
       (widget.template.isEmpty ? 'chai' : widget.template);
   late DateTime start = widget.existing != null
       ? starts(widget.existing!)
-      : DateTime.now().add(const Duration(hours: 1));
+      : _defaultStart();
+
+  static DateTime _defaultStart() {
+    final candidate = DateTime.now().add(const Duration(hours: 1));
+    if (candidate.hour >= 22 || candidate.hour < 6) {
+      final day = candidate.hour >= 22
+          ? candidate.add(const Duration(days: 1))
+          : candidate;
+      return DateTime(day.year, day.month, day.day, 9, 0);
+    }
+    return candidate;
+  }
   late bool approval = widget.existing != null
       ? widget.existing!['join_mode'] == 'approval'
       : true;

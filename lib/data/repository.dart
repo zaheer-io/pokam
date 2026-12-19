@@ -307,10 +307,15 @@ class DemoRepository implements PokamRepository {
         .toList();
     if (action == 'home') {
       final now = DateTime.now();
+      final notifs = rows(state['notifications']);
       return {
         'profile': profile,
         'lifecycle_enabled': true,
         'lifecycle_v2': true,
+        'notifications_enabled': true,
+        'unread_notifications': notifs
+            .where((n) => n['read_at'] == null)
+            .length,
         'cancellations': plans
             .where((p) => p['cancelled'] == true && p['host_id'] == userId)
             .map((p) => {'id': p['id'], 'title': p['title']})
@@ -721,6 +726,59 @@ class DemoRepository implements PokamRepository {
           }
           reports.add(data);
           state['reports'] = reports;
+        case 'notifications':
+          final notifs = rows(state['notifications']);
+          final prefs =
+              state['notification_prefs'] as Map? ??
+              {
+                'join_updates': true,
+                'invites': true,
+                'reminders': true,
+                'messages': true,
+                'plan_changes': true,
+                'nearby_opt_in': false,
+                'quiet_start_hour': 22,
+                'quiet_end_hour': 7,
+              };
+          return {
+            'notifications': notifs.reversed.toList(),
+            'unread_count': notifs.where((n) => n['read_at'] == null).length,
+            'prefs': PokamData.from(prefs),
+          };
+        case 'read_notification':
+          final notifs = rows(state['notifications']);
+          final stamp = DateTime.now().toUtc().toIso8601String();
+          for (final n in notifs) {
+            if (data['all'] == true || n['id'] == data['id']) {
+              n['read_at'] ??= stamp;
+            }
+          }
+          state['notifications'] = notifs;
+        case 'save_notification_prefs':
+          final qStart = (data['quiet_start_hour'] as int?) ?? 22;
+          final qEnd = (data['quiet_end_hour'] as int?) ?? 7;
+          if (qStart < 0 || qStart > 23 || qEnd < 0 || qEnd > 23) {
+            throw StateError('Quiet hours must be between 0 and 23.');
+          }
+          state['notification_prefs'] = PokamData.from(data);
+        case 'register_device_token':
+          final token = (data['token'] as String?)?.trim() ?? '';
+          if (token.length < 10) {
+            throw StateError('Invalid device token.');
+          }
+          final tokens = List<String>.from(state['device_tokens'] as List? ?? []);
+          if (!tokens.contains(token)) tokens.add(token);
+          state['device_tokens'] = tokens;
+        case 'revoke_device_token':
+          final token = (data['token'] as String?)?.trim() ?? '';
+          if (token.isEmpty) {
+            state['device_tokens'] = <String>[];
+          } else {
+            final tokens = List<String>.from(
+              state['device_tokens'] as List? ?? [],
+            )..remove(token);
+            state['device_tokens'] = tokens;
+          }
         default:
           throw StateError('Unknown action: $action');
       }

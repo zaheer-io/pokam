@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const ink = Color(0xff172d24);
 const green = Color(0xff194d39);
@@ -315,7 +316,12 @@ Future<void> guard(BuildContext context, Future<void> Function() task) async {
     await task();
   } catch (error) {
     if (context.mounted) {
-      final message = error is StateError ? error.message : error.toString();
+      final message = switch (error) {
+        StateError e => e.message,
+        PostgrestException e => e.message,
+        AuthException e => e.message,
+        _ => error.toString(),
+      };
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
     }

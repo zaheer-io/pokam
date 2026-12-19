@@ -16,6 +16,7 @@ import 'data/repository.dart';
 import 'features/account.dart';
 import 'features/discover.dart';
 import 'features/moderation.dart';
+import 'features/notifications.dart';
 import 'features/plans.dart';
 
 void main() {
@@ -429,6 +430,33 @@ class _ShellState extends State<Shell> {
         titleSpacing: 20,
         title: const Brand(),
         actions: [
+          if (home['notifications_enabled'] == true)
+            IconButton(
+              tooltip: tr(context, 'Notifications', 'അറിയിപ്പുകൾ'),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => NotificationsInbox(
+                      repo: widget.repo,
+                      openPlan: (pid) {
+                        final target = rows(home['plans'])
+                            .where((p) => p['id'] == pid)
+                            .firstOrNull;
+                        if (target != null) open(target);
+                      },
+                    ),
+                  ),
+                );
+                await refresh();
+              },
+              icon: Badge(
+                isLabelVisible:
+                    ((home['unread_notifications'] as int?) ?? 0) > 0,
+                label: Text('${home['unread_notifications'] ?? 0}'),
+                child: const Icon(Icons.notifications_outlined),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 18),
             child: Row(
@@ -612,6 +640,24 @@ class _ShellState extends State<Shell> {
                       title: Text(tr(context, 'Language', 'ഭാഷ')),
                       subtitle: Text(tr(context, 'മലയാളം', 'English')),
                     ),
+                    if (home['notifications_enabled'] == true)
+                      ListTile(
+                        leading: const Icon(Icons.notifications_outlined),
+                        title: Text(
+                          tr(
+                            context,
+                            'Notification settings',
+                            'അറിയിപ്പ് ക്രമീകരണങ്ങൾ',
+                          ),
+                        ),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                NotificationPrefsScreen(repo: widget.repo),
+                          ),
+                        ),
+                      ),
                     if (moderation?['allowed'] == true &&
                         widget.repo is SupabaseRepository)
                       ListTile(

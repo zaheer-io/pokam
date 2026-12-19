@@ -1,0 +1,70 @@
+# Pokam — Implementation Log & Owner Action Tracker
+
+This file tracks **what has been implemented** in each phase and **what is needed from your side** (database migrations, secrets, external accounts, policy decisions, and manual testing).
+
+**Repository:** `https://github.com/zaheer-io/pokam` (`main`)  
+**Source brief:** [pokam-imp.md](pokam-imp.md)  
+**Roadmap:** [requirements/implementation-phases.md](requirements/implementation-phases.md)
+
+---
+
+## Phase 0 — Baseline (`0.3.0+3`)
+
+### What was done
+- Verified existing Flutter + Supabase/PostGIS baseline (`flutter analyze` clean, 6/6 tests passing).
+- Exact 18th-birthday boundary check in `Asia/Kolkata` (`lib/features/account.dart`, `supabase/migrations/20261219000100_eligibility_and_lifecycle.sql`).
+- Member `withdraw`, host `cancel`, advisory-lock guard (`pg_advisory_xact_lock(842316)`), and 7-day cancellation notices in `home`.
+- Bilingual report categories on plan/host reports.
+- Fixed Android release APK build on JDK 17 (`lintVital*` workaround in `android/build.gradle.kts`).
+- Initialized Git repo and pushed baseline commit `e071821`.
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000100_eligibility_and_lifecycle.sql` to **staging** Supabase and test with `supabase/tests/eligibility_and_lifecycle.sql`.
+- [ ] Note: Users turning 18 this calendar year need `0.3.0+` after that migration is applied.
+- [ ] Optional before Play Store release: install **JDK 21**, run `flutter config --jdk-dir <path-to-jdk-21>`, and remove the `lintVital*` workaround in `android/build.gradle.kts`.
+
+---
+
+## Phase 1 — P0: Complete Plan Lifecycle (`b8819cc`)
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000200_plan_lifecycle_edit_remove.sql`
+  - Added `duration_minutes` (15–720), `min_participants` (2–8, `<= max_spots`), `material_change_at`, `updated_at` to `pokam_private.plans`.
+  - Added `'removed'` status, `removed_reason`, and `reconfirmed_at` to `pokam_private.members`.
+  - Added `edit_plan` (material change detection clears `reconfirmed_at` and flags `material_change_at`), `remove_member` (frees seat, revokes venue/chat), `reconfirm`, and `overlap_warning` on `create`/`edit_plan`/`join`.
+  - Added `lifecycle_v2: true` and order-preserving `home` enrichment (`with ordinality`).
+- **Flutter & Demo:** Updated `lib/data/repository.dart`, `lib/features/plans.dart` (`CreatePlan` edit mode + duration + min participants, `PlanDetail` edit/remove/reconfirm/rules), and `lib/main.dart`.
+- **Tests:** Extended `test/widget_test.dart` (9/9 passing) and `supabase/tests/eligibility_and_lifecycle.sql`.
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000200_plan_lifecycle_edit_remove.sql` to **staging** Supabase after `000100`.
+- [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/eligibility_and_lifecycle.sql`.
+- [ ] Manually test host editing a plan, guest reconfirming, and host removing a member on two devices.
+
+---
+
+## Phase 2 — P0: Durable Notifications Inbox, Outbox & Push Dispatch Scaffold + Error UX Fix
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000300_notifications_and_outbox.sql`
+  - Added RLS-protected `notifications`, `device_tokens`, `notification_prefs`, and `outbox_events` tables in `pokam_private`.
+  - Lock-screen-safe `enqueue_notification(...)` (never leaks exact venue, chat text, or phone numbers).
+  - Deduplicated 30-min reminders (`enqueue_reminders()`), hooked into `expire_ephemeral_data()`.
+  - Added RPC actions: `notifications`, `read_notification`, `save_notification_prefs`, `register_device_token`, `revoke_device_token`.
+  - Service-role-only dispatcher RPCs: `pokam_claim_outbox`, `pokam_complete_outbox`, `pokam_revoke_invalid_token`.
+- **Edge Function:** `supabase/functions/notify/index.ts` (protected by `NOTIFY_DISPATCH_SECRET`, respects IST quiet hours, never fakes delivery when FCM credentials are absent).
+- **Flutter UI:** Added `lib/features/notifications.dart` (`NotificationsInbox`, `NotificationPrefsScreen`), bell badge in `lib/main.dart`, and demo actions in `lib/data/repository.dart`.
+- **UX Fixes:**
+  - Updated `guard()` in `lib/core/ui.dart` to unwrap `PostgrestException.message` and `AuthException.message` instead of showing raw exception details.
+  - Added `_defaultStart()` in `lib/features/plans.dart` so creating a plan after 10 PM defaults to 9:00 AM instead of silently hitting the late-night rule for accounts under 7 days old.
+- **Tests:** Added `supabase/tests/notifications_and_outbox.sql` and 2 Flutter tests (11/11 passing).
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000300_notifications_and_outbox.sql` to **staging** Supabase after `000200`.
+- [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/notifications_and_outbox.sql`.
+- [ ] Create a **Firebase project** and provide `google-services.json` (Android) / `GoogleService-Info.plist` (iOS) when ready for live push.
+- [ ] Set Supabase Edge Function secrets (never commit these to Git):
+  - `NOTIFY_DISPATCH_SECRET`
+  - `FCM_SERVICE_ACCOUNT_JSON` (and Apple APNs key for iOS push)
+- [ ] Deploy `supabase functions deploy notify` and schedule `pg_cron` (or external scheduler) for `expire_ephemeral_data()` + `notify`.
+- [ ] Configure **custom SMTP** in Supabase Auth for real email confirmation & password reset links (and approve transition off auto-confirm).

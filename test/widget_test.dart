@@ -215,4 +215,45 @@ void main() {
     });
     expect(overlapRes['overlap_warning'], isTrue);
   });
+
+  test(
+    'notifications prefs and device token registration validate inputs',
+    () async {
+      final repo = DemoRepository(prefs);
+      await repo.run('register_device_token', {
+        'token': 'android-device-token-12345',
+        'platform': 'android',
+      });
+      await expectLater(
+        repo.run('register_device_token', {'token': 'short'}),
+        throwsStateError,
+      );
+      await repo.run('revoke_device_token', {
+        'token': 'android-device-token-12345',
+      });
+      await expectLater(
+        repo.run('save_notification_prefs', {'quiet_start_hour': 25}),
+        throwsStateError,
+      );
+      await repo.run('save_notification_prefs', {
+        'join_updates': true,
+        'nearby_opt_in': true,
+        'quiet_start_hour': 23,
+        'quiet_end_hour': 7,
+      });
+      final res = await repo.run('notifications');
+      expect((res['prefs'] as Map)['nearby_opt_in'], isTrue);
+      expect((res['prefs'] as Map)['quiet_start_hour'], 23);
+    },
+  );
+
+  testWidgets('Discover header opens Notifications inbox', (tester) async {
+    final repo = DemoRepository(prefs);
+    await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications'), findsOneWidget);
+    expect(find.textContaining('No notifications yet'), findsOneWidget);
+  });
 }
