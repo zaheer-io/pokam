@@ -335,6 +335,7 @@ class DemoRepository implements PokamRepository {
         'lifecycle_v2': true,
         'notifications_enabled': true,
         'safety_v2': true,
+        'discovery_v2': true,
         'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
             .where((n) => n['read_at'] == null)

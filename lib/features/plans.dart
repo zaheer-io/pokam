@@ -26,11 +26,23 @@ class CreatePlan extends StatefulWidget {
 
 class _CreatePlanState extends State<CreatePlan> {
   final title = TextEditingController(),
+      description = TextEditingController(),
       area = TextEditingController(),
       place = TextEditingController();
   late String category =
       (widget.existing?['category'] as String?) ??
       (widget.template.isEmpty ? 'chai' : widget.template);
+  late String estimatedCost =
+      (widget.existing?['estimated_cost'] as String?) ?? 'free';
+  late String paymentArrangement =
+      (widget.existing?['payment_arrangement'] as String?) ?? 'own';
+  late String activityLevel =
+      (widget.existing?['activity_level'] as String?) ?? 'casual';
+  late Set<String> languages = {
+    for (final l
+        in (widget.existing?['languages'] as List?) ?? const ['en', 'ml'])
+      l.toString(),
+  };
   late DateTime start = widget.existing != null
       ? starts(widget.existing!)
       : _defaultStart();
@@ -69,6 +81,7 @@ class _CreatePlanState extends State<CreatePlan> {
     final ex = widget.existing;
     if (ex != null) {
       title.text = (ex['title'] as String?) ?? '';
+      description.text = (ex['description'] as String?) ?? '';
       area.text = (ex['area_name'] as String?) ?? '';
       place.text = (ex['exact_place'] as String?) ?? '';
       if (ex['lat'] is num && ex['lng'] is num) {
@@ -91,6 +104,7 @@ class _CreatePlanState extends State<CreatePlan> {
   @override
   void dispose() {
     title.dispose();
+    description.dispose();
     area.dispose();
     place.dispose();
     super.dispose();
@@ -206,9 +220,14 @@ class _CreatePlanState extends State<CreatePlan> {
       final payload = {
         if (editing) 'plan_id': widget.existing!['id'],
         'title': title.text.trim(),
+        'description': description.text.trim(),
         'area_name': area.text.trim(),
         'exact_place': place.text.trim(),
         'category': category,
+        'estimated_cost': estimatedCost,
+        'payment_arrangement': paymentArrangement,
+        'activity_level': activityLevel,
+        'languages': languages.isEmpty ? ['en', 'ml'] : languages.toList(),
         'starts_at': start.toUtc().toIso8601String(),
         'duration_minutes': durationMinutes,
         'max_spots': spots,
@@ -264,6 +283,19 @@ class _CreatePlanState extends State<CreatePlan> {
       child: Content(
         children: [
           field(title, tr(context, 'Plan title', 'പ്ലാനിന്റെ പേര്'), 80),
+          TextFormField(
+            controller: description,
+            maxLength: 400,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: tr(
+                context,
+                'Short description (optional)',
+                'ചെറിയ വിവരണം (നിർബന്ധമില്ല)',
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -417,6 +449,54 @@ class _CreatePlanState extends State<CreatePlan> {
                   value: women,
                   onChanged: (value) => setState(() => women = value),
                   title: Text(tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.payments_outlined),
+                  title: Text(tr(context, 'Estimated cost', 'ഏകദേശ ചെലവ്')),
+                  trailing: DropdownButton<String>(
+                    value: estimatedCost,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final c in const [
+                        'free',
+                        'under_100',
+                        '100_300',
+                        '300_plus',
+                      ])
+                        DropdownMenuItem(
+                          value: c,
+                          child: Text(costLabel(context, c)),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => estimatedCost = v);
+                    },
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined),
+                  title: Text(tr(context, 'Activity level', 'ലെവൽ')),
+                  trailing: DropdownButton<String>(
+                    value: activityLevel,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'beginner',
+                        child: Text(tr(context, 'Beginner-friendly', 'തുടക്കക്കാർക്ക്')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'casual',
+                        child: Text(tr(context, 'Casual', 'സാധാരണ')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'active',
+                        child: Text(tr(context, 'Active', 'സജീവം')),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => activityLevel = v);
+                    },
+                  ),
                 ),
               ],
             ),
@@ -699,6 +779,40 @@ class _PlanDetailState extends State<PlanDetail> {
                               'Exact place unlocks after approval',
                               'അംഗീകാരത്തിന് ശേഷം കൃത്യമായ സ്ഥലം കാണാം',
                             ),
+                    ),
+                  ),
+                  if (plan['description'] is String &&
+                      (plan['description'] as String).trim().isNotEmpty) ...[
+                    const Divider(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(plan['description'] as String),
+                      ),
+                    ),
+                  ],
+                  const Divider(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          costLabel(context, plan['estimated_cost'] as String?),
+                          style: const TextStyle(color: muted, fontSize: 12),
+                        ),
+                        Text(
+                          '${plan['duration_minutes'] ?? 90} ${tr(context, 'min', 'മിനിറ്റ്')}',
+                          style: const TextStyle(color: muted, fontSize: 12),
+                        ),
+                        if (plan['activity_level'] != null)
+                          Text(
+                            (plan['activity_level'] as String).toUpperCase(),
+                            style: const TextStyle(color: muted, fontSize: 12),
+                          ),
+                      ],
                     ),
                   ),
                 ],

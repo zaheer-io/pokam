@@ -320,4 +320,18 @@ void main() {
       );
     },
   );
+
+  testWidgets('Discover shows dynamic area picker and Free filter chip', (
+    tester,
+  ) async {
+    final repo = DemoRepository(prefs);
+    await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
+    await tester.pumpAndSettle();
+    expect(find.text('Kakkanad'), findsWidgets);
+    expect(find.text('Free'), findsWidgets);
+    await tester.tap(find.text('Kakkanad').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Edappally'), findsOneWidget);
+    expect(find.text('Fort Kochi'), findsOneWidget);
+  });
 }

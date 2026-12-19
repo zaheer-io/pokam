@@ -9,15 +9,52 @@ import '../data/repository.dart';
 DateTime starts(PokamData plan) =>
     DateTime.parse(plan['starts_at'] as String).toLocal();
 
-double distance(PokamData plan) {
+const areaPresets = <String, ({String en, String ml, double lat, double lng})>{
+  'kakkanad': (
+    en: 'Kakkanad',
+    ml: 'കാക്കനാട്',
+    lat: kakkanadLat,
+    lng: kakkanadLng,
+  ),
+  'edappally': (en: 'Edappally', ml: 'ഇടപ്പള്ളി', lat: 10.0261, lng: 76.3085),
+  'thrikkakara': (
+    en: 'Thrikkakara',
+    ml: 'തൃക്കാക്കര',
+    lat: 10.0320,
+    lng: 76.3270,
+  ),
+  'vazhakkala': (en: 'Vazhakkala', ml: 'വാഴക്കാല', lat: 10.0085, lng: 76.3280),
+  'kaloor': (en: 'Kaloor', ml: 'കലൂർ', lat: 9.9946, lng: 76.2921),
+  'marine_drive': (
+    en: 'Marine Drive',
+    ml: 'മറൈൻ ഡ്രൈവ്',
+    lat: 9.9816,
+    lng: 76.2756,
+  ),
+  'fort_kochi': (en: 'Fort Kochi', ml: 'ഫോർട്ട് കൊച്ചി', lat: 9.9658, lng: 76.2421),
+  'aluva': (en: 'Aluva', ml: 'ആലുവ', lat: 10.1004, lng: 76.3570),
+};
+
+String costLabel(BuildContext context, String? key) => switch (key) {
+  'under_100' => tr(context, 'Under ₹100', '₹100-ൽ താഴെ'),
+  '100_300' => '₹100–300',
+  '300_plus' => '₹300+',
+  _ => tr(context, 'Free', 'സൗജന്യം'),
+};
+
+double distance(
+  PokamData plan, {
+  double fromLat = kakkanadLat,
+  double fromLng = kakkanadLng,
+}) {
   final lat = (plan['lat'] as num).toDouble();
   final lng = (plan['lng'] as num).toDouble();
   double rad(double degrees) => degrees * math.pi / 180;
   final a =
-      math.pow(math.sin(rad(lat - kakkanadLat) / 2), 2) +
-      math.cos(rad(kakkanadLat)) *
+      math.pow(math.sin(rad(lat - fromLat) / 2), 2) +
+      math.cos(rad(fromLat)) *
           math.cos(rad(lat)) *
-          math.pow(math.sin(rad(lng - kakkanadLng) / 2), 2);
+          math.pow(math.sin(rad(lng - fromLng) / 2), 2);
   return 12742 * math.asin(math.sqrt(a.clamp(0, 1)));
 }
 
@@ -41,9 +78,9 @@ class Discover extends StatefulWidget {
 }
 
 class _DiscoverState extends State<Discover> {
-  String search = '', category = '', time = '';
+  String search = '', category = '', time = '', selectedArea = 'kakkanad';
   int radius = 5;
-  bool map = false;
+  bool map = false, freeOnly = false, womenOnly = false;
   final searchController = TextEditingController();
 
   @override
@@ -55,6 +92,7 @@ class _DiscoverState extends State<Discover> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    final center = areaPresets[selectedArea] ?? areaPresets['kakkanad']!;
     final plans = rows(widget.home['plans']).where((plan) {
       final date = starts(plan);
       final key = plan['category'] as String;
@@ -62,6 +100,12 @@ class _DiscoverState extends State<Discover> {
           date.isAfter(now.add(const Duration(hours: 48))) ||
           plan['joined'] >= plan['max_spots'] ||
           (category.isNotEmpty && category != key)) {
+        return false;
+      }
+      if (freeOnly && (plan['estimated_cost'] ?? 'free') != 'free') {
+        return false;
+      }
+      if (womenOnly && plan['women_only'] != true) {
         return false;
       }
       if (time == 'now' && date.difference(now) > const Duration(hours: 2)) {
@@ -73,9 +117,10 @@ class _DiscoverState extends State<Discover> {
         return false;
       }
       final text =
-          '${plan['title']} ${plan['area_name']} ${categories[key]!.$5}'
+          '${plan['title']} ${plan['area_name']} ${plan['description'] ?? ''} ${categories[key]!.$5}'
               .toLowerCase();
-      return distance(plan) <= radius &&
+      return distance(plan, fromLat: center.lat, fromLng: center.lng) <=
+              radius &&
           search
               .trim()
               .toLowerCase()
@@ -162,8 +207,25 @@ class _DiscoverState extends State<Discover> {
               ),
             ],
           ),
-          Row(
+          Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              PopupMenuButton<String>(
+                initialValue: selectedArea,
+                onSelected: (value) => setState(() => selectedArea = value),
+                itemBuilder: (context) => [
+                  for (final entry in areaPresets.entries)
+                    PopupMenuItem(
+                      value: entry.key,
+                      child: Text(tr(context, entry.value.en, entry.value.ml)),
+                    ),
+                ],
+                child: _filter(
+                  Icons.location_on_outlined,
+                  tr(context, center.en, center.ml),
+                ),
+              ),
               PopupMenuButton<String>(
                 initialValue: time,
                 onSelected: (value) => setState(() => time = value),
@@ -179,7 +241,6 @@ class _DiscoverState extends State<Discover> {
                   timeLabel(context, time),
                 ),
               ),
-              const SizedBox(width: 16),
               PopupMenuButton<int>(
                 initialValue: radius,
                 onSelected: (value) => setState(() => radius = value),
@@ -189,15 +250,37 @@ class _DiscoverState extends State<Discover> {
                 ],
                 child: _filter(Icons.near_me_outlined, '$radius km'),
               ),
+              FilterChip(
+                selected: freeOnly,
+                label: Text(tr(context, 'Free', 'സൗജന്യം')),
+                onSelected: (v) => setState(() => freeOnly = v),
+              ),
+              FilterChip(
+                selected: womenOnly,
+                label: Text(tr(context, 'Women only', 'സ്ത്രീകൾക്ക്')),
+                onSelected: (v) => setState(() => womenOnly = v),
+              ),
             ],
           ),
           const SizedBox(height: 10),
-          if (map) AreaMap(plans: plans, open: widget.open),
+          if (map) ...[
+            AreaMap(plans: plans, open: widget.open),
+            const SizedBox(height: 4),
+            const Text(
+              '© OpenStreetMap contributors · Approximate pins only',
+              style: TextStyle(fontSize: 10, color: muted),
+            ),
+          ],
           if (!map)
             for (final plan in plans)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: PlanCard(plan: plan, tap: () => widget.open(plan)),
+                child: PlanCard(
+                  plan: plan,
+                  fromLat: center.lat,
+                  fromLng: center.lng,
+                  tap: () => widget.open(plan),
+                ),
               ),
           if (plans.isEmpty) ...[
             const SizedBox(height: 8),
@@ -289,13 +372,22 @@ String templateTitle(BuildContext context, String key) => switch (key) {
 };
 
 class PlanCard extends StatelessWidget {
-  const PlanCard({super.key, required this.plan, required this.tap});
+  const PlanCard({
+    super.key,
+    required this.plan,
+    required this.tap,
+    this.fromLat = kakkanadLat,
+    this.fromLng = kakkanadLng,
+  });
   final PokamData plan;
   final VoidCallback tap;
+  final double fromLat;
+  final double fromLng;
   @override
   Widget build(BuildContext context) {
     final key = plan['category'] as String;
     final cat = categories[key]!;
+    final km = distance(plan, fromLat: fromLat, fromLng: fromLng);
     return Material(
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -380,6 +472,14 @@ class PlanCard extends StatelessWidget {
                         _meta(
                           Icons.group_outlined,
                           '${plan['joined']}/${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')}',
+                        ),
+                        _meta(
+                          Icons.payments_outlined,
+                          costLabel(context, plan['estimated_cost'] as String?),
+                        ),
+                        _meta(
+                          Icons.near_me_outlined,
+                          '~${km.toStringAsFixed(1)} km',
                         ),
                         if (plan['score'] != null)
                           _meta(

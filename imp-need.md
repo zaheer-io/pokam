@@ -115,3 +115,20 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [ ] Configure **custom SMTP** in Supabase Auth, test confirmation & reset deep links on Android and iOS, and decide existing-account transition before disabling auto-confirm.
 - [ ] Complete Firebase/APNs setup, Edge Function secrets, Crashlytics/Sentry, JDK 21, and Android/iOS production signing per `RELEASE_CHECKLIST.md`.
 
+---
+
+## Phase 5 — P1: Dynamic Location Discovery & Richer Plan Details
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000600_rich_plan_details.sql`
+  - Added additive columns on `pokam_private.plans`: `description`, `estimated_cost` (`free`/`under_100`/`100_300`/`300_plus`), `payment_arrangement` (`own`/`split`), `languages` (`en`/`ml`), and `activity_level` (`beginner`/`casual`/`active`).
+  - Updated `public.pokam` wrapper (over `pokam_private.pokam_v4`) for `create`, `edit_plan`, and order-preserving `home` enrichment (`discovery_v2: true`).
+- **Flutter UI:**
+  - Upgraded `lib/features/discover.dart` with dynamic neighborhood selector (`areaPresets`: Kakkanad, Edappally, Thrikkakara, Vazhakkala, Kaloor, Marine Drive, Fort Kochi, Aluva), **Free** & **Women only** filter chips, approximate distance (`~X.X km`) & cost labels on `PlanCard`, and visible `© OpenStreetMap contributors` attribution.
+  - Upgraded `lib/features/plans.dart` (`CreatePlan` & `PlanDetail`) with `description`, `estimated_cost`, `activity_level`, and `languages`.
+- **Tests:** Added widget test verifying dynamic area picker & Free filter chip (14/14 passing).
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000500_ops_and_cron_schedule.sql` and `20261219000600_rich_plan_details.sql` to Supabase in order.
+- [ ] Test switching neighborhoods in Discover and posting a plan with description, cost, and activity level.
+
