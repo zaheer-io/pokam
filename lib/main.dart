@@ -267,6 +267,7 @@ class _ShellState extends State<Shell> {
           repo: widget.repo,
           initial: plan,
           lifecycleEnabled: home['lifecycle_enabled'] == true,
+          lifecycleV2: home['lifecycle_v2'] == true,
           contact: home['contact'] as PokamData?,
           available: rows(home['available']),
         ),

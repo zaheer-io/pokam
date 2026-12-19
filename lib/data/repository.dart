@@ -306,9 +306,11 @@ class DemoRepository implements PokamRepository {
         )
         .toList();
     if (action == 'home') {
+      final now = DateTime.now();
       return {
         'profile': profile,
         'lifecycle_enabled': true,
+        'lifecycle_v2': true,
         'cancellations': plans
             .where((p) => p['cancelled'] == true && p['host_id'] == userId)
             .map((p) => {'id': p['id'], 'title': p['title']})
@@ -323,8 +325,39 @@ class DemoRepository implements PokamRepository {
               .firstOrNull;
           final host = plan['host_id'] == userId;
           final approved = host || mine?['status'] == 'approved';
+          final dur = (plan['duration_minutes'] as int?) ?? 90;
+          final minP = (plan['min_participants'] as int?) ?? 2;
+          final start = DateTime.parse(plan['starts_at'] as String);
+          final end = start.add(Duration(minutes: dur));
+          final status = plan['cancelled'] == true
+              ? 'cancelled'
+              : plan['hidden'] == true
+              ? 'hidden'
+              : !end.isAfter(now)
+              ? 'completed'
+              : !start.isAfter(now)
+              ? 'in_progress'
+              : 'published';
+          final matRaw = plan['material_change_at'] as String?;
+          final recRaw = mine?['reconfirmed_at'] as String?;
+          final matAt = matRaw != null ? DateTime.tryParse(matRaw) : null;
+          final recAt = recRaw != null ? DateTime.tryParse(recRaw) : null;
+          final needsReconfirm =
+              !host &&
+              mine?['status'] == 'approved' &&
+              matAt != null &&
+              (recAt == null || recAt.isBefore(matAt)) &&
+              start.isAfter(now);
           return {
             ...plan,
+            'lifecycle_status': status,
+            'duration_minutes': dur,
+            'min_participants': minP,
+            'material_change_at': matRaw,
+            'needs_reconfirm': needsReconfirm,
+            'removed_reason': mine?['status'] == 'removed'
+                ? mine!['removed_reason']
+                : null,
             'member_status': host ? 'host' : mine?['status'],
             'joined':
                 1 +
@@ -358,17 +391,48 @@ class DemoRepository implements PokamRepository {
           .firstOrNull;
       final host = plan != null && plan['host_id'] == userId;
       final approved = host || mine?['status'] == 'approved';
+      PokamData result = {};
+      bool hasOverlap(DateTime start, int durationMins, [String? excludeId]) {
+        final end = start.add(Duration(minutes: durationMins));
+        return visible.any((p) {
+          if (p['cancelled'] == true || p['id'] == excludeId) return false;
+          final isMine =
+              p['host_id'] == userId ||
+              rows(p['members']).any(
+                (m) => m['user_id'] == userId && m['status'] == 'approved',
+              );
+          if (!isMine) return false;
+          final pStart = DateTime.parse(p['starts_at'] as String);
+          final pEnd = pStart.add(
+            Duration(minutes: (p['duration_minutes'] as int?) ?? 90),
+          );
+          return pStart.isBefore(end) && pEnd.isAfter(start);
+        });
+      }
+
       switch (action) {
         case 'create':
           final start = DateTime.parse(data['starts_at'] as String);
           final now = DateTime.now();
           final spots = data['max_spots'] as int;
+          final dur = (data['duration_minutes'] as int?) ?? 90;
+          final minP = (data['min_participants'] as int?) ?? 2;
           if (!start.isAfter(now) ||
               start.isAfter(now.add(const Duration(hours: 48))) ||
               spots < 2 ||
               spots > 8) {
             throw StateError(
               'Choose 2–8 spots and a time in the next 48 hours.',
+            );
+          }
+          if (dur < 15 || dur > 720) {
+            throw StateError(
+              'Choose a duration between 15 minutes and 12 hours.',
+            );
+          }
+          if (minP < 2 || minP > spots) {
+            throw StateError(
+              'Minimum participants must be between 2 and the group size.',
             );
           }
           if (plans
@@ -384,8 +448,11 @@ class DemoRepository implements PokamRepository {
               3) {
             throw StateError('You can post up to three plans per day.');
           }
+          result = {'overlap_warning': hasOverlap(start, dur)};
           plans.add({
             ...data,
+            'duration_minutes': dur,
+            'min_participants': minP,
             'id': _id(),
             'host_id': userId,
             'host_name': profile['name'],
@@ -400,6 +467,111 @@ class DemoRepository implements PokamRepository {
               {'user_id': 'demo-guest', 'name': 'Asha', 'status': 'requested'},
             ];
           }
+        case 'edit_plan':
+          if (plan == null || !host || !_upcoming(plan)) {
+            throw StateError('This plan can no longer be edited.');
+          }
+          final now = DateTime.now();
+          final oldStart = DateTime.parse(plan['starts_at'] as String);
+          final oldDur = (plan['duration_minutes'] as int?) ?? 90;
+          final oldArea = plan['area_name'] as String;
+          final oldPlace = plan['exact_place'] as String;
+          final start = data['starts_at'] != null
+              ? DateTime.parse(data['starts_at'] as String)
+              : oldStart;
+          final dur = (data['duration_minutes'] as int?) ?? oldDur;
+          final spots = (data['max_spots'] as int?) ?? plan['max_spots'] as int;
+          final joinedCount =
+              1 + members.where((m) => m['status'] == 'approved').length;
+          if (!start.isAfter(now) ||
+              start.isAfter(now.add(const Duration(hours: 48)))) {
+            throw StateError('Choose a start in the next 48 hours.');
+          }
+          if (dur < 15 || dur > 720) {
+            throw StateError(
+              'Choose a duration between 15 minutes and 12 hours.',
+            );
+          }
+          if (spots < 2 || spots > 8 || spots < joinedCount) {
+            throw StateError(
+              'Group size cannot be smaller than current approved members.',
+            );
+          }
+          final minP =
+              (data['min_participants'] as int?) ??
+              ((plan['min_participants'] as int?) ?? 2).clamp(2, spots);
+          if (minP < 2 || minP > spots) {
+            throw StateError(
+              'Minimum participants must be between 2 and the group size.',
+            );
+          }
+          final newArea =
+              (data['area_name'] as String?)?.trim().isNotEmpty == true
+              ? (data['area_name'] as String).trim()
+              : oldArea;
+          final newPlace =
+              (data['exact_place'] as String?)?.trim().isNotEmpty == true
+              ? (data['exact_place'] as String).trim()
+              : oldPlace;
+          final material =
+              !start.isAtSameMomentAs(oldStart) ||
+              dur != oldDur ||
+              newArea != oldArea ||
+              newPlace != oldPlace;
+          final overlap = hasOverlap(start, dur, plan['id'] as String);
+          plan['title'] =
+              (data['title'] as String?)?.trim().isNotEmpty == true
+              ? (data['title'] as String).trim()
+              : plan['title'];
+          plan['category'] = data['category'] ?? plan['category'];
+          plan['area_name'] = newArea;
+          plan['exact_place'] = newPlace;
+          plan['starts_at'] = start.toUtc().toIso8601String();
+          plan['duration_minutes'] = dur;
+          plan['max_spots'] = spots;
+          plan['min_participants'] = minP;
+          plan['join_mode'] = data['join_mode'] ?? plan['join_mode'];
+          plan['women_only'] = data['women_only'] ?? plan['women_only'];
+          plan['updated_at'] = now.toUtc().toIso8601String();
+          if (material && members.any((m) => m['status'] == 'approved')) {
+            plan['material_change_at'] = now.toUtc().toIso8601String();
+            for (final m in members) {
+              if (m['status'] == 'approved') {
+                m.remove('reconfirmed_at');
+              }
+            }
+            plan['members'] = members;
+          }
+          result = {'material_change': material, 'overlap_warning': overlap};
+        case 'remove_member':
+          if (plan == null || !host || !_upcoming(plan)) {
+            throw StateError('This action is unavailable.');
+          }
+          final targetId = data['user_id'] as String?;
+          final member = members
+              .where(
+                (m) =>
+                    m['user_id'] == targetId &&
+                    ['approved', 'requested'].contains(m['status']),
+              )
+              .firstOrNull;
+          if (member == null) {
+            throw StateError('This member is unavailable.');
+          }
+          final reason = (data['reason'] as String?)?.trim() ?? '';
+          member['status'] = 'removed';
+          member['removed_reason'] = reason.isEmpty ? null : reason;
+          member.remove('reconfirmed_at');
+          plan['members'] = members;
+        case 'reconfirm':
+          if (plan == null ||
+              !_upcoming(plan) ||
+              mine == null ||
+              mine['status'] != 'approved') {
+            throw StateError('This action is unavailable.');
+          }
+          mine['reconfirmed_at'] = DateTime.now().toUtc().toIso8601String();
+          plan['members'] = members;
         case 'cancel':
           final owned = plans
               .where(
@@ -451,6 +623,15 @@ class DemoRepository implements PokamRepository {
               5) {
             throw StateError('You can have up to five active joins.');
           }
+          final joinStart = DateTime.parse(plan['starts_at'] as String);
+          final joinDur = (plan['duration_minutes'] as int?) ?? 90;
+          result = {
+            'overlap_warning': hasOverlap(
+              joinStart,
+              joinDur,
+              plan['id'] as String,
+            ),
+          };
           members.add({
             'user_id': userId,
             'name': profile['name'],
@@ -543,6 +724,9 @@ class DemoRepository implements PokamRepository {
         default:
           throw StateError('Unknown action: $action');
       }
+      state['plans'] = plans;
+      await _save();
+      return result;
     }
     state['plans'] = plans;
     await _save();

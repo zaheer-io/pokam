@@ -10,9 +10,15 @@ import '../data/repository.dart';
 import 'discover.dart';
 
 class CreatePlan extends StatefulWidget {
-  const CreatePlan({super.key, required this.repo, this.template = ''});
+  const CreatePlan({
+    super.key,
+    required this.repo,
+    this.template = '',
+    this.existing,
+  });
   final PokamRepository repo;
   final String template;
+  final PokamData? existing;
   @override
   State<CreatePlan> createState() => _CreatePlanState();
 }
@@ -21,17 +27,51 @@ class _CreatePlanState extends State<CreatePlan> {
   final title = TextEditingController(),
       area = TextEditingController(),
       place = TextEditingController();
-  late String category = widget.template.isEmpty ? 'chai' : widget.template;
-  DateTime start = DateTime.now().add(const Duration(hours: 1));
-  bool approval = true, women = false, busy = false;
-  int spots = 4;
+  late String category =
+      (widget.existing?['category'] as String?) ??
+      (widget.template.isEmpty ? 'chai' : widget.template);
+  late DateTime start = widget.existing != null
+      ? starts(widget.existing!)
+      : DateTime.now().add(const Duration(hours: 1));
+  late bool approval = widget.existing != null
+      ? widget.existing!['join_mode'] == 'approval'
+      : true;
+  late bool women = widget.existing?['women_only'] == true;
+  bool busy = false;
+  late int spots = (widget.existing?['max_spots'] as int?) ?? 4;
+  late int minParticipants =
+      ((widget.existing?['min_participants'] as int?) ?? 2).clamp(2, spots);
+  late int durationMinutes =
+      (widget.existing?['duration_minutes'] as int?) ?? 90;
+  late int minAllowedSpots = widget.existing != null
+      ? ((widget.existing!['joined'] as int?) ?? 2).clamp(2, 8)
+      : 2;
   MapPoint? point;
   final form = GlobalKey<FormState>();
+
+  bool get editing => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final ex = widget.existing;
+    if (ex != null) {
+      title.text = (ex['title'] as String?) ?? '';
+      area.text = (ex['area_name'] as String?) ?? '';
+      place.text = (ex['exact_place'] as String?) ?? '';
+      if (ex['lat'] is num && ex['lng'] is num) {
+        point = (
+          lat: (ex['lat'] as num).toDouble(),
+          lng: (ex['lng'] as num).toDouble(),
+        );
+      }
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.template.isNotEmpty && title.text.isEmpty) {
+    if (!editing && widget.template.isNotEmpty && title.text.isEmpty) {
       title.text = templateTitle(context, widget.template);
     }
   }
@@ -134,7 +174,11 @@ class _CreatePlanState extends State<CreatePlan> {
                 const SizedBox(height: 14),
                 FilledButton(
                   onPressed: () => Navigator.pop(sheet, true),
-                  child: Text(tr(sheet, 'Post plan', 'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക')),
+                  child: Text(
+                    editing
+                        ? tr(sheet, 'Save changes', 'മാറ്റങ്ങൾ സംരക്ഷിക്കുക')
+                        : tr(sheet, 'Post plan', 'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക'),
+                  ),
                 ),
                 TextButton(
                   onPressed: () => Navigator.pop(sheet, false),
@@ -147,18 +191,38 @@ class _CreatePlanState extends State<CreatePlan> {
       );
       if (publish != true || !mounted) return;
       setState(() => busy = true);
-      await widget.repo.run('create', {
+      final payload = {
+        if (editing) 'plan_id': widget.existing!['id'],
         'title': title.text.trim(),
         'area_name': area.text.trim(),
         'exact_place': place.text.trim(),
         'category': category,
         'starts_at': start.toUtc().toIso8601String(),
+        'duration_minutes': durationMinutes,
         'max_spots': spots,
+        'min_participants': minParticipants,
         'join_mode': approval ? 'approval' : 'open',
         'women_only': women,
-        'lat': point!.lat,
-        'lng': point!.lng,
-      });
+        if (!editing) 'lat': point!.lat,
+        if (!editing) 'lng': point!.lng,
+      };
+      final res = await widget.repo.run(
+        editing ? 'edit_plan' : 'create',
+        payload,
+      );
+      if (mounted && res['overlap_warning'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Heads up: this time overlaps with another confirmed plan.',
+                'ശ്രദ്ധിക്കുക: ഈ സമയം മറ്റൊരു ഉറപ്പായ പ്ലാനുമായി പൊരുത്തപ്പെടുന്നു.',
+              ),
+            ),
+          ),
+        );
+      }
       if (mounted) Navigator.pop(context, true);
     });
     if (mounted) setState(() => busy = false);
@@ -177,7 +241,11 @@ class _CreatePlanState extends State<CreatePlan> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(tr(context, 'Create a plan', 'പ്ലാൻ ഉണ്ടാക്കുക')),
+      title: Text(
+        editing
+            ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
+            : tr(context, 'Create a plan', 'പ്ലാൻ ഉണ്ടാക്കുക'),
+      ),
     ),
     body: Form(
       key: form,
@@ -234,6 +302,31 @@ class _CreatePlanState extends State<CreatePlan> {
                   onTap: chooseTime,
                 ),
                 ListTile(
+                  leading: const Icon(Icons.timelapse_outlined),
+                  title: Text(tr(context, 'Duration', 'സമയദൈർഘ്യം')),
+                  subtitle: Text(
+                    '$durationMinutes ${tr(context, 'min', 'മിനിറ്റ്')}',
+                  ),
+                  trailing: DropdownButton<int>(
+                    value: [30, 60, 90, 120, 180].contains(durationMinutes)
+                        ? durationMinutes
+                        : 90,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final mins in const [30, 60, 90, 120, 180])
+                        DropdownMenuItem(
+                          value: mins,
+                          child: Text('$mins ${tr(context, 'min', 'മിനിറ്റ്')}'),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() => durationMinutes = value);
+                      }
+                    },
+                  ),
+                ),
+                ListTile(
                   leading: const Icon(Icons.group_outlined),
                   title: Text(
                     tr(context, 'Group size', 'ഗ്രൂപ്പിന്റെ വലിപ്പം'),
@@ -244,9 +337,14 @@ class _CreatePlanState extends State<CreatePlan> {
                     children: [
                       IconButton(
                         tooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
-                        onPressed: spots == 2
+                        onPressed: spots <= minAllowedSpots
                             ? null
-                            : () => setState(() => spots--),
+                            : () => setState(() {
+                                spots--;
+                                if (minParticipants > spots) {
+                                  minParticipants = spots;
+                                }
+                              }),
                         icon: const Icon(Icons.remove),
                       ),
                       Text('$spots'),
@@ -255,6 +353,33 @@ class _CreatePlanState extends State<CreatePlan> {
                         onPressed: spots == 8
                             ? null
                             : () => setState(() => spots++),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.people_outline),
+                  title: Text(
+                    tr(context, 'Minimum participants', 'കുറഞ്ഞ അംഗങ്ങൾ'),
+                  ),
+                  subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: tr(context, 'Fewer minimum', 'കുറയ്ക്കുക'),
+                        onPressed: minParticipants <= 2
+                            ? null
+                            : () => setState(() => minParticipants--),
+                        icon: const Icon(Icons.remove),
+                      ),
+                      Text('$minParticipants'),
+                      IconButton(
+                        tooltip: tr(context, 'More minimum', 'കൂട്ടുക'),
+                        onPressed: minParticipants >= spots
+                            ? null
+                            : () => setState(() => minParticipants++),
                         icon: const Icon(Icons.add),
                       ),
                     ],
@@ -292,12 +417,14 @@ class PlanDetail extends StatefulWidget {
     required this.repo,
     required this.initial,
     this.lifecycleEnabled = false,
+    this.lifecycleV2 = false,
     required this.contact,
     this.available = const [],
   });
   final PokamRepository repo;
   final PokamData initial;
   final bool lifecycleEnabled;
+  final bool lifecycleV2;
   final PokamData? contact;
   final List<PokamData> available;
   @override
@@ -324,16 +451,47 @@ class _PlanDetailState extends State<PlanDetail> {
   Future<void> act(String action, [PokamData data = const {}]) async {
     setState(() => busy = true);
     await guard(context, () async {
-      await widget.repo.run(action, {'plan_id': plan['id'], ...data});
+      final res = await widget.repo.run(action, {
+        'plan_id': plan['id'],
+        ...data,
+      });
       await reload();
-      if (mounted && (action == 'report' || action == 'invite')) {
+      if (!mounted) return;
+      if (action == 'report' ||
+          action == 'invite' ||
+          action == 'reconfirm' ||
+          action == 'remove_member') {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               tr(
                 context,
-                action == 'invite' ? 'Invitation sent' : 'Report submitted',
-                action == 'invite' ? 'ക്ഷണം അയച്ചു' : 'റിപ്പോർട്ട് അയച്ചു',
+                action == 'invite'
+                    ? 'Invitation sent'
+                    : action == 'reconfirm'
+                    ? 'Attendance reconfirmed'
+                    : action == 'remove_member'
+                    ? 'Member removed'
+                    : 'Report submitted',
+                action == 'invite'
+                    ? 'ക്ഷണം അയച്ചു'
+                    : action == 'reconfirm'
+                    ? 'പങ്കാളിത്തം വീണ്ടും ഉറപ്പിച്ചു'
+                    : action == 'remove_member'
+                    ? 'അംഗത്തെ നീക്കം ചെയ്തു'
+                    : 'റിപ്പോർട്ട് അയച്ചു',
+              ),
+            ),
+          ),
+        );
+      } else if (action == 'join' && res['overlap_warning'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Heads up: this time overlaps with another confirmed plan.',
+                'ശ്രദ്ധിക്കുക: ഈ സമയം മറ്റൊരു ഉറപ്പായ പ്ലാനുമായി പൊരുത്തപ്പെടുന്നു.',
               ),
             ),
           ),
@@ -341,6 +499,58 @@ class _PlanDetailState extends State<PlanDetail> {
       }
     });
     if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> editPlan() async {
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreatePlan(repo: widget.repo, existing: plan),
+      ),
+    );
+    if (updated == true && mounted) {
+      await reload();
+    }
+  }
+
+  Future<void> removeMember(PokamData member) async {
+    final controller = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          tr(
+            ctx,
+            'Remove ${member['name']}?',
+            '${member['name']} എന്നയാളെ നീക്കം ചെയ്യണോ?',
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          maxLength: 200,
+          decoration: InputDecoration(
+            labelText: tr(ctx, 'Reason (optional)', 'കാരണം (നിർബന്ധമില്ല)'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(tr(ctx, 'Cancel', 'റദ്ദാക്കുക')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: Text(tr(ctx, 'Remove', 'നീക്കം ചെയ്യുക')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (reason != null && mounted) {
+      await act('remove_member', {
+        'user_id': member['user_id'],
+        if (reason.isNotEmpty) 'reason': reason,
+      });
+    }
   }
 
   Future<void> safety(String action) async {
@@ -490,7 +700,16 @@ class _PlanDetailState extends State<PlanDetail> {
                   ),
                 ),
               ),
-            if (status == null && !ended)
+            if (status == null && !ended) ...[
+              Text(
+                tr(
+                  context,
+                  'Free to join. If plans change, withdraw before start so someone else can take the spot.',
+                  'ചേരാൻ സൗജന്യമാണ്. മാറ്റം വന്നാൽ തുടങ്ങുന്നതിന് മുമ്പ് പിന്മാറുക.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
               FilledButton(
                 onPressed: busy || full ? null : () => act('join'),
                 child: Text(
@@ -502,6 +721,7 @@ class _PlanDetailState extends State<PlanDetail> {
                       : tr(context, 'Join plan', 'പ്ലാനിൽ ചേരുക'),
                 ),
               ),
+            ],
             if (status == 'withdrawn')
               Text(
                 tr(
@@ -510,6 +730,55 @@ class _PlanDetailState extends State<PlanDetail> {
                   'നിങ്ങൾ ഈ പ്ലാനിൽ നിന്ന് പിന്മാറി.',
                 ),
               ),
+            if (status == 'removed')
+              Panel(
+                child: Text(
+                  plan['removed_reason'] is String &&
+                          (plan['removed_reason'] as String).isNotEmpty
+                      ? '${tr(context, 'You were removed from this plan.', 'നിങ്ങളെ ഈ പ്ലാനിൽ നിന്ന് നീക്കം ചെയ്തു.')} ${plan['removed_reason']}'
+                      : tr(
+                          context,
+                          'You were removed from this plan.',
+                          'നിങ്ങളെ ഈ പ്ലാനിൽ നിന്ന് നീക്കം ചെയ്തു.',
+                        ),
+                ),
+              ),
+            if (widget.lifecycleV2 &&
+                plan['needs_reconfirm'] == true &&
+                !ended) ...[
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      tr(
+                        context,
+                        'The host updated the time or venue. Please confirm you can still make it.',
+                        'ഹോസ്റ്റ് സമയമോ സ്ഥലമോ മാറ്റിയിട്ടുണ്ട്. പങ്കെടുക്കാമോ എന്ന് വീണ്ടും ഉറപ്പിക്കുക.',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton(
+                      onPressed: busy ? null : () => act('reconfirm'),
+                      child: Text(
+                        tr(context, 'Reconfirm', 'വീണ്ടും ഉറപ്പിക്കുക'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (widget.lifecycleV2 && host && !ended) ...[
+              OutlinedButton.icon(
+                onPressed: busy ? null : editPlan,
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(
+                  tr(context, 'Edit or reschedule', 'തിരുത്തുക / സമയം മാറ്റുക'),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (widget.lifecycleEnabled &&
                 !ended &&
                 (host || approved || status == 'requested'))
@@ -685,6 +954,25 @@ class _PlanDetailState extends State<PlanDetail> {
                             child: Text(tr(context, 'Approve', 'അംഗീകരിക്കുക')),
                           ),
                         ],
+                      ),
+                    ],
+                  ),
+                ),
+            if (widget.lifecycleV2 && host && !ended)
+              for (final member in members.where(
+                (m) => m['status'] == 'approved',
+              ))
+                Panel(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${member['name']} · ${tr(context, 'Approved', 'അംഗീകരിച്ചു')}',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: busy ? null : () => removeMember(member),
+                        child: Text(tr(context, 'Remove', 'നീക്കം ചെയ്യുക')),
                       ),
                     ],
                   ),

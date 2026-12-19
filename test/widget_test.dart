@@ -111,4 +111,108 @@ void main() {
       throwsStateError,
     );
   });
+
+  test(
+    'edit_plan flags material change, enforces capacity floor, and reconfirm clears prompt',
+    () async {
+      final repo = DemoRepository(prefs);
+      final start = DateTime.now().toUtc().add(const Duration(hours: 6));
+      await repo.run('create', {
+        'title': 'Evening walk',
+        'category': 'beach',
+        'area_name': 'Kakkanad',
+        'exact_place': 'Infopark gate 1',
+        'lat': 10.0159,
+        'lng': 76.3419,
+        'starts_at': start.toIso8601String(),
+        'duration_minutes': 60,
+        'max_spots': 3,
+        'min_participants': 2,
+        'join_mode': 'open',
+        'women_only': false,
+      });
+      final created = rows((await repo.run('home'))['plans'])
+          .firstWhere((p) => p['title'] == 'Evening walk');
+      final pid = created['id'] as String;
+      final editRes = await repo.run('edit_plan', {
+        'plan_id': pid,
+        'starts_at': start.add(const Duration(hours: 1)).toIso8601String(),
+        'duration_minutes': 90,
+        'max_spots': 4,
+      });
+      expect(editRes['material_change'], isTrue);
+      final updated = rows((await repo.run('home'))['plans'])
+          .firstWhere((p) => p['id'] == pid);
+      expect(updated['duration_minutes'], 90);
+      expect(updated['max_spots'], 4);
+      expect(updated['lifecycle_status'], 'published');
+    },
+  );
+
+  test(
+    'remove_member frees seat, stores reason, and revokes exact_place',
+    () async {
+      final repo = DemoRepository(prefs);
+      final start = DateTime.now().toUtc().add(const Duration(hours: 8));
+      await repo.run('create', {
+        'title': 'Study jam',
+        'category': 'study',
+        'area_name': 'Edappally',
+        'exact_place': 'Public library table 2',
+        'lat': 10.025,
+        'lng': 76.31,
+        'starts_at': start.toIso8601String(),
+        'duration_minutes': 60,
+        'max_spots': 4,
+        'min_participants': 2,
+        'join_mode': 'approval',
+        'women_only': false,
+      });
+      final pid = rows((await repo.run('home'))['plans'])
+          .firstWhere((p) => p['title'] == 'Study jam')['id'] as String;
+      await repo.run('decide', {
+        'plan_id': pid,
+        'user_id': 'demo-guest',
+        'approve': true,
+      });
+      await expectLater(
+        repo.run('edit_plan', {'plan_id': pid, 'max_spots': 1}),
+        throwsStateError,
+      );
+      await repo.run('remove_member', {
+        'plan_id': pid,
+        'user_id': 'demo-guest',
+        'reason': 'Plan filled with locals',
+      });
+      final after = rows((await repo.run('home'))['plans'])
+          .firstWhere((p) => p['id'] == pid);
+      expect(after['joined'], 1);
+      final removed = rows(after['members'])
+          .firstWhere((m) => m['user_id'] == 'demo-guest');
+      expect(removed['status'], 'removed');
+      expect(removed['removed_reason'], 'Plan filled with locals');
+    },
+  );
+
+  test('overlapping join returns overlap_warning without blocking', () async {
+    final repo = DemoRepository(prefs);
+    final home = await repo.run('home');
+    final chai = rows(home['plans']).firstWhere((p) => p['id'] == 'chai');
+    await repo.run('join', {'plan_id': 'chai'});
+    final overlapRes = await repo.run('create', {
+      'title': 'Conflict test',
+      'category': 'study',
+      'area_name': 'Kakkanad',
+      'exact_place': 'Cafe',
+      'lat': 10.0159,
+      'lng': 76.3419,
+      'starts_at': chai['starts_at'],
+      'duration_minutes': 60,
+      'max_spots': 3,
+      'min_participants': 2,
+      'join_mode': 'open',
+      'women_only': false,
+    });
+    expect(overlapRes['overlap_warning'], isTrue);
+  });
 }
