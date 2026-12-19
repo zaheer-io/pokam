@@ -520,6 +520,7 @@ class PlanDetail extends StatefulWidget {
     this.lifecycleEnabled = false,
     this.lifecycleV2 = false,
     this.safetyV2 = false,
+    this.waitlistEnabled = false,
     required this.contact,
     this.trustedContacts = const [],
     this.available = const [],
@@ -529,6 +530,7 @@ class PlanDetail extends StatefulWidget {
   final bool lifecycleEnabled;
   final bool lifecycleV2;
   final bool safetyV2;
+  final bool waitlistEnabled;
   final PokamData? contact;
   final List<PokamData> trustedContacts;
   final List<PokamData> available;
@@ -860,6 +862,49 @@ class _PlanDetailState extends State<PlanDetail> {
                       : tr(context, 'Join plan', 'പ്ലാനിൽ ചേരുക'),
                 ),
               ),
+              if (widget.waitlistEnabled && full) ...[
+                const SizedBox(height: 8),
+                if (plan['waitlist_status'] == 'offered')
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () => act('accept_waitlist_offer'),
+                    child: Text(
+                      tr(
+                        context,
+                        'Accept open spot (15 min)',
+                        'ഒഴിവുള്ള ഇടം സ്വീകരിക്കുക',
+                      ),
+                    ),
+                  )
+                else if (plan['waitlist_status'] == 'waiting')
+                  OutlinedButton(
+                    onPressed: busy ? null : () => act('leave_waitlist'),
+                    child: Text(
+                      '${tr(context, 'Leave waitlist', 'വെയ്റ്റ്‌ലിസ്റ്റിൽ നിന്ന് മാറുക')} (#${plan['waitlist_position'] ?? 1})',
+                    ),
+                  )
+                else
+                  OutlinedButton(
+                    onPressed: busy ? null : () => act('join_waitlist'),
+                    child: Text(
+                      tr(context, 'Join waitlist', 'വെയ്റ്റ്‌ലിസ്റ്റിൽ ചേരുക'),
+                    ),
+                  ),
+              ],
+            ],
+            if (widget.waitlistEnabled &&
+                host &&
+                !ended &&
+                plan['below_min'] == true) ...[
+              const SizedBox(height: 8),
+              Panel(
+                child: Text(
+                  '${tr(context, 'Below minimum participants', 'കുറഞ്ഞ അംഗങ്ങളുടെ എണ്ണം തികഞ്ഞിട്ടില്ല')} '
+                  '(${plan['joined']}/${plan['min_participants'] ?? 2}).',
+                  style: const TextStyle(color: muted, fontSize: 12),
+                ),
+              ),
             ],
             if (status == 'withdrawn')
               Text(
@@ -986,6 +1031,14 @@ class _PlanDetailState extends State<PlanDetail> {
                   ),
                   icon: const Icon(Icons.chat_bubble_outline),
                   label: Text(tr(context, 'Open plan chat', 'പ്ലാൻ ചാറ്റ്')),
+                ),
+              if (widget.waitlistEnabled && !ended && chatOpen)
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => act('running_late'),
+                  icon: const Icon(Icons.schedule_send_outlined),
+                  label: Text(
+                    tr(context, "I'm running late", 'ഞാൻ കുറച്ച് വൈകും'),
+                  ),
                 ),
               OutlinedButton.icon(
                 onPressed: share,

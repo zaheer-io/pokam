@@ -109,7 +109,7 @@ This file tracks **what has been implemented** in each phase and **what is neede
   - Added **Support & grievance** row in Profile (`lib/main.dart`) configurable via `--dart-define=POKAM_SUPPORT_EMAIL=...`.
 
 ### Needed from your side
-- [ ] Apply `supabase/migrations/20261219000500_ops_and_cron_schedule.sql` to Supabase.
+- [x] Apply `supabase/migrations/20261219000500_ops_and_cron_schedule.sql` to Supabase.
 - [ ] Approve retention policy and enable `pg_cron` using the commented SQL at the bottom of `000500`.
 - [ ] Provide real `--dart-define=POKAM_SUPPORT_EMAIL=...` for release builds.
 - [ ] Configure **custom SMTP** in Supabase Auth, test confirmation & reset deep links on Android and iOS, and decide existing-account transition before disabling auto-confirm.
@@ -132,3 +132,23 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [ ] Apply `supabase/migrations/20261219000500_ops_and_cron_schedule.sql` and `20261219000600_rich_plan_details.sql` to Supabase in order.
 - [ ] Test switching neighborhoods in Discover and posting a plan with description, cost, and activity level.
 
+
+---
+
+## Phase 6 — P1: Separate Waitlist, Min-Participant Logic & My Plans Upgrades
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000700_waitlist_and_my_plans.sql`
+  - Added RLS-protected `pokam_private.waitlist` table (`waiting`, `offered`, `promoted`, `expired`, `left`) with 15-minute time-limited offers.
+  - Added `pokam_private.promote_waitlist(pid)` triggered automatically on `withdraw`, `remove_member`, and offer expiry inside `expire_ephemeral_data()`.
+  - Layered `public.pokam` over `pokam_private.pokam_v5` adding `join_waitlist`, `leave_waitlist`, `accept_waitlist_offer` (never bypasses approval or venue redaction), `running_late`, and `home` fields (`waitlist_enabled`, `waitlist_status`, `waitlist_position`, `waitlist_count`, `below_min`).
+- **Flutter UI & Demo:**
+  - `lib/features/plans.dart` — Added Join/Leave/Accept waitlist buttons, host below-minimum participants notice, and `"I'm running late"` action.
+  - `lib/main.dart` — Upgraded **My Plans** with filter chips (`All`, `Upcoming`, `Hosted`, `Pending`, `Past`) and waitlisted plan visibility.
+  - `lib/data/repository.dart` — Added matching demo actions.
+- **Tests:** Added `supabase/tests/waitlist_and_my_plans.sql` and Flutter waitlist/`running_late` test (15/15 passing).
+
+### Needed from your side
+- [x] Applied `20261219000500_ops_and_cron_schedule.sql` and `20261219000600_rich_plan_details.sql` to Supabase.
+- [ ] Apply `supabase/migrations/20261219000700_waitlist_and_my_plans.sql` to Supabase.
+- [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/waitlist_and_my_plans.sql` on staging if desired.

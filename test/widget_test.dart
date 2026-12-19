@@ -334,4 +334,21 @@ void main() {
     expect(find.text('Edappally'), findsOneWidget);
     expect(find.text('Fort Kochi'), findsOneWidget);
   });
+
+  test('waitlist rejects non-full plan and running_late posts message', () async {
+    final repo = DemoRepository(prefs);
+    await expectLater(
+      repo.run('join_waitlist', {'plan_id': 'chai'}),
+      throwsStateError,
+    );
+    await repo.run('join', {'plan_id': 'chai'});
+    await repo.run('running_late', {'plan_id': 'chai'});
+    final chat = await repo.run('chat', {'plan_id': 'chai'});
+    expect(
+      rows(chat['messages']).any(
+        (m) => (m['text'] as String).contains('running a little late'),
+      ),
+      isTrue,
+    );
+  });
 }

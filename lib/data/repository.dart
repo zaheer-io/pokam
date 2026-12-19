@@ -336,6 +336,7 @@ class DemoRepository implements PokamRepository {
         'notifications_enabled': true,
         'safety_v2': true,
         'discovery_v2': true,
+        'waitlist_enabled': true,
         'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
             .where((n) => n['read_at'] == null)
@@ -871,6 +872,55 @@ class DemoRepository implements PokamRepository {
           final contacts = rows(state['trusted_contacts'])
             ..removeWhere((c) => c['id'] == data['contact_id']);
           state['trusted_contacts'] = contacts;
+        case 'join_waitlist':
+          if (plan == null || !_upcoming(plan) || host || mine != null) {
+            throw StateError('This plan is unavailable.');
+          }
+          if (members.where((m) => m['status'] == 'approved').length + 1 <
+              plan['max_spots']) {
+            throw StateError(
+              'This plan still has open spots — join it directly.',
+            );
+          }
+          if (plan['women_only'] == true && profile['gender'] != 'female') {
+            throw StateError('This plan is women only.');
+          }
+          plan['waitlist_status'] = 'waiting';
+          plan['waitlist_position'] = 1;
+        case 'leave_waitlist':
+          if (plan != null) {
+            plan['waitlist_status'] = null;
+            plan['waitlist_position'] = null;
+          }
+        case 'accept_waitlist_offer':
+          if (plan == null || plan['waitlist_status'] != 'offered') {
+            throw StateError('This waitlist offer has expired.');
+          }
+          final nextStatus = plan['join_mode'] == 'open'
+              ? 'approved'
+              : 'requested';
+          members.add({
+            'user_id': userId,
+            'name': profile['name'],
+            'status': nextStatus,
+          });
+          plan['members'] = members;
+          plan['waitlist_status'] = null;
+          result = {'member_status': nextStatus};
+        case 'running_late':
+          if (!approved || !_upcoming(plan!)) {
+            throw StateError('Only confirmed members can share a late update.');
+          }
+          final messages = rows(state['messages']);
+          messages.add({
+            'id': _id(),
+            'plan_id': plan['id'],
+            'user_id': userId,
+            'name': profile['name'],
+            'text': 'Heads up — I am running a little late.',
+            'created_at': DateTime.now().toIso8601String(),
+          });
+          state['messages'] = messages;
         default:
           throw StateError('Unknown action: $action');
       }

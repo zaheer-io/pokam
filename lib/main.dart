@@ -159,6 +159,7 @@ class _ShellState extends State<Shell> {
   bool loading = true;
   Object? error;
   int selected = 0;
+  String myPlansTab = 'all';
   ImageProvider? avatar;
   PokamData? moderation;
   StreamSubscription<AuthState>? authSubscription;
@@ -271,6 +272,7 @@ class _ShellState extends State<Shell> {
           lifecycleEnabled: home['lifecycle_enabled'] == true,
           lifecycleV2: home['lifecycle_v2'] == true,
           safetyV2: home['safety_v2'] == true,
+          waitlistEnabled: home['waitlist_enabled'] == true,
           contact: home['contact'] as PokamData?,
           trustedContacts: rows(home['trusted_contacts']),
           available: rows(home['available']),
@@ -419,14 +421,30 @@ class _ShellState extends State<Shell> {
         toggleLanguage: widget.toggleLanguage,
       );
     }
-    final mine =
+    final now = DateTime.now();
+    final mineAll =
         rows(home['plans'])
             .where(
               (plan) =>
-                  plan['member_status'] != null || plan['invited'] == true,
+                  plan['member_status'] != null ||
+                  plan['invited'] == true ||
+                  plan['waitlist_status'] != null,
             )
             .toList()
           ..sort((a, b) => starts(a).compareTo(starts(b)));
+    final mine = mineAll.where((plan) {
+      final upcoming = starts(plan).isAfter(now);
+      return switch (myPlansTab) {
+        'upcoming' => upcoming && plan['member_status'] == 'approved',
+        'hosted' => plan['member_status'] == 'host',
+        'pending' =>
+          plan['member_status'] == 'requested' ||
+              plan['invited'] == true ||
+              plan['waitlist_status'] != null,
+        'past' => !upcoming,
+        _ => true,
+      };
+    }).toList();
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 64,
@@ -500,6 +518,31 @@ class _ShellState extends State<Shell> {
                 Text(
                   tr(context, 'My plans', 'എന്റെ പ്ലാനുകൾ'),
                   style: Theme.of(context).textTheme.headlineMedium,
+                ),
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final tab in const [
+                        ('all', 'All', 'എല്ലാം'),
+                        ('upcoming', 'Upcoming', 'വരാനിരിക്കുന്നവ'),
+                        ('hosted', 'Hosted', 'ഹോസ്റ്റ്'),
+                        ('pending', 'Pending', 'കാത്തിരിക്കുന്നു'),
+                        ('past', 'Past', 'കഴിഞ്ഞവ'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            showCheckmark: false,
+                            selected: myPlansTab == tab.$1,
+                            label: Text(tr(context, tab.$2, tab.$3)),
+                            onSelected: (_) =>
+                                setState(() => myPlansTab = tab.$1),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 12),
                 for (final p in rows(home['cancellations']))
