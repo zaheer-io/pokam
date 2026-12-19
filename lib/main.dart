@@ -720,6 +720,22 @@ class _ShellState extends State<Shell> {
                         },
                       ),
                     ListTile(
+                      leading: const Icon(Icons.support_agent_outlined),
+                      title: Text(
+                        tr(
+                          context,
+                          'Support & grievance',
+                          'സഹായവും പരാതികളും',
+                        ),
+                      ),
+                      subtitle: const Text(
+                        String.fromEnvironment(
+                          'POKAM_SUPPORT_EMAIL',
+                          defaultValue: 'Configured at release build',
+                        ),
+                      ),
+                    ),
+                    ListTile(
                       leading: const Icon(Icons.logout_rounded),
                       onTap: () => guard(context, () async {
                         await widget.repo.signOut();

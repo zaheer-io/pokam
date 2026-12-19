@@ -115,6 +115,10 @@ class SupabaseRepository implements PokamRepository {
     ) as Map,
   );
 
+  Future<PokamData> opsHealth() async => PokamData.from(
+    await client.rpc('pokam_ops_health') as Map,
+  );
+
   Future<String?> photoUrl() async {
     final response = await client.functions.invoke(
       'account',

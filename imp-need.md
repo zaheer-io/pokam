@@ -19,7 +19,7 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - Initialized Git repo and pushed baseline commit `e071821`.
 
 ### Needed from your side
-- [ ] Apply `supabase/migrations/20261219000100_eligibility_and_lifecycle.sql` to **staging** Supabase and test with `supabase/tests/eligibility_and_lifecycle.sql`.
+- [x] Apply `supabase/migrations/20261219000100_eligibility_and_lifecycle.sql` to Supabase.
 - [ ] Note: Users turning 18 this calendar year need `0.3.0+` after that migration is applied.
 - [ ] Optional before Play Store release: install **JDK 21**, run `flutter config --jdk-dir <path-to-jdk-21>`, and remove the `lintVital*` workaround in `android/build.gradle.kts`.
 
@@ -37,7 +37,7 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - **Tests:** Extended `test/widget_test.dart` (9/9 passing) and `supabase/tests/eligibility_and_lifecycle.sql`.
 
 ### Needed from your side
-- [ ] Apply `supabase/migrations/20261219000200_plan_lifecycle_edit_remove.sql` to **staging** Supabase after `000100`.
+- [x] Apply `supabase/migrations/20261219000200_plan_lifecycle_edit_remove.sql` to Supabase.
 - [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/eligibility_and_lifecycle.sql`.
 - [ ] Manually test host editing a plan, guest reconfirming, and host removing a member on two devices.
 
@@ -60,7 +60,7 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - **Tests:** Added `supabase/tests/notifications_and_outbox.sql` and 2 Flutter tests (11/11 passing).
 
 ### Needed from your side
-- [ ] Apply `supabase/migrations/20261219000300_notifications_and_outbox.sql` to **staging** Supabase after `000200`.
+- [x] Apply `supabase/migrations/20261219000300_notifications_and_outbox.sql` to Supabase.
 - [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/notifications_and_outbox.sql`.
 - [ ] Create a **Firebase project** and provide `google-services.json` (Android) / `GoogleService-Info.plist` (iOS) when ready for live push.
 - [ ] Set Supabase Edge Function secrets (never commit these to Git):
@@ -88,10 +88,30 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - **Tests:** Added `supabase/tests/trust_moderation_safety.sql` and 2 Flutter tests (13/13 passing).
 
 ### Needed from your side
-- [ ] Apply `supabase/migrations/20261219000400_trust_moderation_safety.sql` to **staging** Supabase after `000300`.
+- [x] Apply `supabase/migrations/20261219000400_trust_moderation_safety.sql` to Supabase.
 - [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/trust_moderation_safety.sql`.
 - [ ] Policy decisions to confirm before public beta:
   - Minimum 3 participants for first-time stranger meetups (or keep 2).
   - Support email address / moderation response target (do not claim 24/7 unless staffed).
   - Retention period for safety reports & moderation audit records (independent of 24h chat expiry).
+
+---
+
+## Phase 4 — P0: Auth Verification, Ops Readiness & Release Prep
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000500_ops_and_cron_schedule.sql`
+  - Added RLS-protected `pokam_private.job_runs` log table and `pokam_private.run_scheduled_maintenance()` wrapper (never activates destructive deletes automatically).
+  - Added moderator-only `public.pokam_ops_health()` RPC (outbox pending/failed, high-severity reports, active device tokens, last maintenance run — zero PII).
+- **Runbook:** Added `RELEASE_CHECKLIST.md` covering migrations, `pg_cron` activation, SMTP/deep links, FCM/APNs, Crashlytics/Sentry scrubbing, JDK 21, store UGC disclosures, and rollback plan.
+- **Flutter UI:**
+  - Added `opsHealth()` to `SupabaseRepository` and an **Ops health** summary card in `lib/features/moderation.dart` (gracefully hidden if RPC not yet applied).
+  - Added **Support & grievance** row in Profile (`lib/main.dart`) configurable via `--dart-define=POKAM_SUPPORT_EMAIL=...`.
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000500_ops_and_cron_schedule.sql` to Supabase.
+- [ ] Approve retention policy and enable `pg_cron` using the commented SQL at the bottom of `000500`.
+- [ ] Provide real `--dart-define=POKAM_SUPPORT_EMAIL=...` for release builds.
+- [ ] Configure **custom SMTP** in Supabase Auth, test confirmation & reset deep links on Android and iOS, and decide existing-account transition before disabling auto-confirm.
+- [ ] Complete Firebase/APNs setup, Edge Function secrets, Crashlytics/Sentry, JDK 21, and Android/iOS production signing per `RELEASE_CHECKLIST.md`.
 

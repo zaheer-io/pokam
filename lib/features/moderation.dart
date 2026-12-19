@@ -13,7 +13,25 @@ class Moderation extends StatefulWidget {
 
 class _ModerationState extends State<Moderation> {
   late PokamData queue = widget.initial;
+  PokamData? health;
   bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    loadHealth();
+  }
+
+  Future<void> loadHealth() async {
+    try {
+      final res = await widget.repo.opsHealth();
+      if (mounted && res['allowed'] == true) {
+        setState(() => health = res);
+      }
+    } catch (_) {
+      // Optional diagnostics RPC may not yet be applied in older environments.
+    }
+  }
 
   Future<void> run(String action, String id, {bool enabled = true}) async {
     final controller = TextEditingController();
@@ -80,6 +98,19 @@ class _ModerationState extends State<Moderation> {
               '${queue['report_count']} ${tr(context, 'pending reports', 'പരിശോധിക്കാനുള്ള റിപ്പോർട്ടുകൾ')}',
             ),
           ),
+          if (health != null) ...[
+            const SizedBox(height: 8),
+            Panel(
+              child: Text(
+                '${tr(context, 'Ops health', 'സിസ്റ്റം ആരോഗ്യം')}: '
+                '${health!['outbox_pending']} ${tr(context, 'pending outbox', 'പെൻഡിങ്')} · '
+                '${health!['outbox_failed']} ${tr(context, 'failed', 'പരാജയപ്പെട്ടവ')} · '
+                '${health!['high_severity_reports']} ${tr(context, 'high severity', 'ഗുരുതര റിപ്പോർട്ടുകൾ')} · '
+                '${health!['active_device_tokens']} ${tr(context, 'tokens', 'ടോക്കണുകൾ')}',
+                style: const TextStyle(color: muted, fontSize: 12),
+              ),
+            ),
+          ],
           for (final report in rows(queue['reports'])) ...[
             const SizedBox(height: 10),
             Panel(
