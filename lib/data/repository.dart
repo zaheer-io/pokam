@@ -1,0 +1,581 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+typedef PokamData = Map<String, dynamic>;
+
+List<PokamData> rows(Object? value) => (value as List? ?? [])
+    .map((row) => Map<String, dynamic>.from(row as Map))
+    .toList();
+
+const kakkanadLat = 10.0159;
+const kakkanadLng = 76.3419;
+
+abstract class PokamRepository {
+  bool get demo;
+  bool get signedIn;
+  String get userId;
+  Future<void> signIn(String email, String password);
+  Future<bool> signUp(String email, String password);
+  Future<void> requestPasswordReset(String email);
+  Future<void> changePassword(String password);
+  Future<void> signOut();
+  Future<PokamData> run(String action, [PokamData data = const {}]);
+  Future<void> uploadPhoto(XFile file);
+  Future<void> erase();
+}
+
+class SupabaseRepository implements PokamRepository {
+  SupabaseRepository(this.client);
+  final SupabaseClient client;
+  @override
+  bool get demo => false;
+  @override
+  bool get signedIn => client.auth.currentSession != null;
+  @override
+  String get userId => client.auth.currentUser?.id ?? '';
+
+  String get _emailCallback =>
+      kIsWeb ? Uri.base.origin : 'com.pokam.pokam://auth';
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    await client.auth.signInWithPassword(email: email, password: password);
+  }
+
+  @override
+  Future<bool> signUp(String email, String password) async {
+    final result = await client.auth.signUp(
+      email: email,
+      password: password,
+      emailRedirectTo: _emailCallback,
+    );
+    return result.session != null;
+  }
+
+  @override
+  Future<void> requestPasswordReset(String email) =>
+      client.auth.resetPasswordForEmail(email, redirectTo: _emailCallback);
+
+  @override
+  Future<void> changePassword(String password) async {
+    await client.auth.updateUser(UserAttributes(password: password));
+  }
+
+  @override
+  Future<void> signOut() => client.auth.signOut();
+  @override
+  Future<PokamData> run(String action, [PokamData data = const {}]) async =>
+      PokamData.from(
+        await client.rpc('pokam', params: {'action': action, 'data': data})
+            as Map,
+      );
+
+  @override
+  Future<void> uploadPhoto(XFile file) async {
+    final bytes = await file.readAsBytes();
+    if (bytes.lengthInBytes > 4 * 1024 * 1024) {
+      throw StateError('Choose a photo under 4 MB.');
+    }
+    final response = await client.functions.invoke(
+      'account',
+      body: {'action': 'photo', 'photo': base64Encode(bytes)},
+    );
+    if (response.status != 200) throw StateError('Photo upload failed.');
+  }
+
+  Future<PokamData> moderate({
+    String action = 'queue',
+    String? target,
+    bool enabled = true,
+  }) async => PokamData.from(
+    await client.rpc(
+      'pokam_moderate',
+      params: {'action': action, 'target': target, 'enabled': enabled},
+    ) as Map,
+  );
+
+  Future<String?> photoUrl() async {
+    final response = await client.functions.invoke(
+      'account',
+      body: {'action': 'photo_url'},
+    );
+    return (response.data as Map?)?['url'] as String?;
+  }
+
+  @override
+  Future<void> erase() async {
+    final response = await client.functions.invoke(
+      'account',
+      body: {'action': 'erase'},
+    );
+    if (response.status != 200) throw StateError('Account deletion failed.');
+    await client.auth.signOut(scope: SignOutScope.local);
+  }
+}
+
+class DemoRepository implements PokamRepository {
+  DemoRepository(this.prefs, {bool onboarding = false}) {
+    final saved = prefs.getString(_key);
+    state = saved == null
+        ? _seed(onboarding)
+        : PokamData.from(jsonDecode(saved) as Map);
+  }
+
+  static const _key = 'pokam.demo.v1';
+  final SharedPreferences prefs;
+  late PokamData state;
+  var _counter = 0;
+
+  PokamData _seed(bool onboarding) {
+    final now = DateTime.now();
+    PokamData plan(
+      String id,
+      String title,
+      String category,
+      String area,
+      String place,
+      int minutes,
+      int spots,
+      String host,
+      int score,
+      double lat,
+      double lng, {
+      bool approval = false,
+      bool women = false,
+      int joined = 1,
+    }) => {
+      'id': id,
+      'title': title,
+      'category': category,
+      'area_name': area,
+      'exact_place': place,
+      'starts_at': now.add(Duration(minutes: minutes)).toIso8601String(),
+      'max_spots': spots,
+      'lat': lat,
+      'lng': lng,
+      'host_id': 'host-$id',
+      'host_name': host,
+      'score': score,
+      'women_only': women,
+      'join_mode': approval ? 'approval' : 'open',
+      'members': [
+        for (var i = 1; i < joined; i++)
+          {'user_id': '$id-guest-$i', 'name': 'Asha', 'status': 'approved'},
+      ],
+    };
+    return {
+      'signed_in': !onboarding,
+      'profile': onboarding
+          ? null
+          : {
+              'name': 'Nila',
+              'gender': 'female',
+              'city': 'Kakkanad, Kochi',
+              'birth_year': now.year - 24,
+              'interests': ['chai', 'study', 'indoor'],
+              'score': null,
+            },
+      'plans': [
+        plan(
+          'chai',
+          'Chaya & a little catch-up',
+          'chai',
+          'Infopark, Kakkanad',
+          'Infopark food court, main entrance',
+          40,
+          4,
+          'Meera',
+          96,
+          10.013,
+          76.359,
+          joined: 2,
+        ),
+        plan(
+          'turf',
+          'Five-a-side after work',
+          'turf',
+          'Thrikkakara',
+          'Thrikkakara community turf reception',
+          140,
+          8,
+          'Adil',
+          92,
+          10.034,
+          76.328,
+          approval: true,
+          joined: 5,
+        ),
+        plan(
+          'study',
+          'Quiet study hour',
+          'study',
+          'Vazhakkala',
+          'Vazhakkala library entrance',
+          300,
+          5,
+          'Anjali',
+          100,
+          10.012,
+          76.326,
+          women: true,
+          joined: 3,
+        ),
+      ],
+      'messages': <PokamData>[],
+      'reports': <PokamData>[],
+      'blocks': <String>[],
+    };
+  }
+
+  @override
+  bool get demo => true;
+  @override
+  bool get signedIn => state['signed_in'] == true;
+  @override
+  String get userId => 'demo-user';
+  @override
+  Future<void> signIn(String email, String password) async {
+    if (email.toLowerCase() != 'demo@example.com' ||
+        password != 'PokamDemo123!') {
+      throw StateError('Use the demo email and password shown on this screen.');
+    }
+    state['signed_in'] = true;
+    await _save();
+  }
+
+  @override
+  Future<bool> signUp(String email, String password) async {
+    state['signed_in'] = true;
+    await _save();
+    return true;
+  }
+
+  @override
+  Future<void> requestPasswordReset(String email) async {}
+
+  @override
+  Future<void> changePassword(String password) async {}
+
+  @override
+  Future<void> signOut() async {
+    state['signed_in'] = false;
+    await _save();
+  }
+
+  @override
+  Future<void> erase() async {
+    state = _seed(true);
+    await _save();
+  }
+
+  @override
+  Future<void> uploadPhoto(XFile file) async {
+    final bytes = await file.readAsBytes();
+    if (bytes.lengthInBytes > 4 * 1024 * 1024) {
+      throw StateError('Choose a photo under 4 MB.');
+    }
+    state['photo'] = base64Encode(bytes);
+    await _save();
+  }
+
+  Future<void> _save() async {
+    await prefs.setString(_key, jsonEncode(state));
+  }
+
+  String _id() => '${DateTime.now().microsecondsSinceEpoch}-${_counter++}';
+  bool _upcoming(PokamData plan) =>
+      DateTime.parse(plan['starts_at'] as String).isAfter(DateTime.now());
+  bool _chatOpen(PokamData plan) =>
+      DateTime.parse(plan['starts_at'] as String)
+          .add(const Duration(hours: 24))
+          .isAfter(DateTime.now());
+
+  @override
+  Future<PokamData> run(String action, [PokamData data = const {}]) async {
+    final plans = rows(state['plans']);
+    final profile = state['profile'] as Map?;
+    final blocked = List<String>.from(state['blocks'] as List);
+    final visible = plans
+        .where(
+          (plan) =>
+              !blocked.contains(plan['host_id']) && plan['hidden'] != true,
+        )
+        .toList();
+    if (action == 'home') {
+      return {
+        'profile': profile,
+        'lifecycle_enabled': true,
+        'cancellations': plans
+            .where((p) => p['cancelled'] == true && p['host_id'] == userId)
+            .map((p) => {'id': p['id'], 'title': p['title']})
+            .toList(),
+        'contact': state['contact'],
+        'free_until': state['free_until'],
+        'photo': state['photo'],
+        'plans': visible.map((plan) {
+          final members = rows(plan['members']);
+          final mine = members
+              .where((member) => member['user_id'] == userId)
+              .firstOrNull;
+          final host = plan['host_id'] == userId;
+          final approved = host || mine?['status'] == 'approved';
+          return {
+            ...plan,
+            'member_status': host ? 'host' : mine?['status'],
+            'joined':
+                1 +
+                members
+                    .where((member) => member['status'] == 'approved')
+                    .length,
+            'exact_place': approved ? plan['exact_place'] : null,
+            'members': [
+              if (approved)
+                for (final member in members)
+                  if (!blocked.contains(member['user_id']) &&
+                      (host || member['status'] == 'approved'))
+                    member,
+            ],
+          };
+        }).toList(),
+      };
+    }
+    if (action == 'save_profile') {
+      validateProfile(data);
+      state['profile'] = {...data, 'score': profile?['score']}
+        ..remove('eligibility_date');
+    } else {
+      if (profile == null) throw StateError('Complete your profile first.');
+      final plan = visible
+          .where((plan) => plan['id'] == data['plan_id'])
+          .firstOrNull;
+      final members = rows(plan?['members']);
+      final mine = members
+          .where((member) => member['user_id'] == userId)
+          .firstOrNull;
+      final host = plan != null && plan['host_id'] == userId;
+      final approved = host || mine?['status'] == 'approved';
+      switch (action) {
+        case 'create':
+          final start = DateTime.parse(data['starts_at'] as String);
+          final now = DateTime.now();
+          final spots = data['max_spots'] as int;
+          if (!start.isAfter(now) ||
+              start.isAfter(now.add(const Duration(hours: 48))) ||
+              spots < 2 ||
+              spots > 8) {
+            throw StateError(
+              'Choose 2–8 spots and a time in the next 48 hours.',
+            );
+          }
+          if (plans
+                  .where(
+                    (p) =>
+                        p['host_id'] == userId &&
+                        now.difference(
+                              DateTime.parse(p['created_at'] as String),
+                            ) <
+                            const Duration(days: 1),
+                  )
+                  .length >=
+              3) {
+            throw StateError('You can post up to three plans per day.');
+          }
+          plans.add({
+            ...data,
+            'id': _id(),
+            'host_id': userId,
+            'host_name': profile['name'],
+            'score': profile['score'],
+            'created_at': now.toIso8601String(),
+            'members': <PokamData>[],
+          });
+          // Simulate a new request in the preview so the host can exercise approvals.
+          final created = plans.last;
+          if (data['join_mode'] == 'approval') {
+            created['members'] = [
+              {'user_id': 'demo-guest', 'name': 'Asha', 'status': 'requested'},
+            ];
+          }
+        case 'cancel':
+          final owned = plans
+              .where(
+                (p) => p['id'] == data['plan_id'] && p['host_id'] == userId,
+              )
+              .firstOrNull;
+          if (owned == null ||
+              (!_upcoming(owned) && owned['cancelled'] != true)) {
+            throw StateError('This action is unavailable.');
+          }
+          owned['cancelled'] = true;
+          owned['hidden'] = true;
+        case 'withdraw':
+          if (plan == null ||
+              !_upcoming(plan) ||
+              mine == null ||
+              ![
+                'requested',
+                'approved',
+                'withdrawn',
+              ].contains(mine['status'])) {
+            throw StateError('This action is unavailable.');
+          }
+          mine['status'] = 'withdrawn';
+          plan['members'] = members;
+        case 'join':
+          if (plan == null ||
+              !_upcoming(plan) ||
+              host ||
+              mine != null ||
+              members.where((m) => m['status'] == 'approved').length + 1 >=
+                  plan['max_spots']) {
+            throw StateError('This plan can no longer be joined.');
+          }
+          if (plan['women_only'] == true && profile['gender'] != 'female') {
+            throw StateError('This plan is women only.');
+          }
+          if (visible
+                  .where(
+                    (p) =>
+                        _upcoming(p) &&
+                        rows(p['members']).any(
+                          (m) =>
+                              m['user_id'] == userId &&
+                              ['requested', 'approved'].contains(m['status']),
+                        ),
+                  )
+                  .length >=
+              5) {
+            throw StateError('You can have up to five active joins.');
+          }
+          members.add({
+            'user_id': userId,
+            'name': profile['name'],
+            'status': plan['join_mode'] == 'approval'
+                ? 'requested'
+                : 'approved',
+          });
+          plan['members'] = members;
+        case 'decide':
+          if (!host || !_upcoming(plan)) {
+            throw StateError('This request is unavailable.');
+          }
+          final member = members.firstWhere(
+            (m) =>
+                m['user_id'] == data['user_id'] && m['status'] == 'requested',
+          );
+          if (data['approve'] == true &&
+              members.where((m) => m['status'] == 'approved').length + 1 >=
+                  plan['max_spots']) {
+            throw StateError('This plan is full.');
+          }
+          member['status'] = data['approve'] == true ? 'approved' : 'rejected';
+          plan['members'] = members;
+        case 'chat':
+        case 'send':
+          if (!approved || !_chatOpen(plan!)) {
+            throw StateError('This chat is unavailable.');
+          }
+          final messages = rows(state['messages']);
+          if (action == 'chat') {
+            return {
+              'messages': messages
+                  .where(
+                    (m) =>
+                        m['plan_id'] == plan['id'] &&
+                        !blocked.contains(m['user_id']),
+                  )
+                  .toList(),
+            };
+          }
+          final message = (data['text'] as String).trim();
+          if (message.isEmpty ||
+              message.length > 500 ||
+              RegExp(
+                r'(?:\d[ .()-]*){10}|https?://|www\.',
+                caseSensitive: false,
+              ).hasMatch(message)) {
+            throw StateError(
+              'Use up to 500 characters and keep links and phone numbers out of chat.',
+            );
+          }
+          messages.add({
+            'id': _id(),
+            'plan_id': plan['id'],
+            'user_id': userId,
+            'name': profile['name'],
+            'text': message,
+            'created_at': DateTime.now().toIso8601String(),
+          });
+          state['messages'] = messages;
+        case 'attendance':
+          if (!approved || _upcoming(plan!)) {
+            throw StateError('Attendance opens after the start.');
+          }
+          final checks = PokamData.from(plan['checks'] as Map? ?? {});
+          checks[userId] = data['checks'];
+          plan['checks'] = checks;
+        case 'availability':
+          state['free_until'] = data['enabled'] == true
+              ? DateTime.now().add(const Duration(hours: 2)).toIso8601String()
+              : null;
+        case 'contact':
+          state['contact'] = data;
+        case 'block':
+          if (data['user_id'] == userId) {
+            throw StateError('You cannot block yourself.');
+          }
+          state['blocks'] = {...blocked, data['user_id'] as String}.toList();
+        case 'report':
+          final reports = rows(state['reports']);
+          if (reports.any(
+            (r) =>
+                r['plan_id'] == data['plan_id'] &&
+                r['user_id'] == data['user_id'],
+          )) {
+            throw StateError('You already submitted this report.');
+          }
+          reports.add(data);
+          state['reports'] = reports;
+        default:
+          throw StateError('Unknown action: $action');
+      }
+    }
+    state['plans'] = plans;
+    await _save();
+    return {};
+  }
+}
+
+DateTime indiaToday([DateTime? now]) =>
+    (now ?? DateTime.now()).toUtc().add(const Duration(hours: 5, minutes: 30));
+
+void validateProfile(PokamData data, {DateTime? now}) {
+  final today = indiaToday(now);
+
+  final year = data['birth_year'] as int? ?? 0;
+  if (year < 1900 || year > today.year - 18 || data['adult'] != true) {
+    throw StateError('Pokam is for adults aged 18 and older.');
+  }
+  if (year == today.year - 18) {
+    final raw = data['eligibility_date'];
+    final born = raw is String ? DateTime.tryParse(raw) : null;
+    if (born == null ||
+        born.year != year ||
+        born.toIso8601String().substring(0, 10) != raw ||
+        born.month > today.month ||
+        (born.month == today.month && born.day > today.day)) {
+      throw StateError('You must have reached your eighteenth birthday.');
+    }
+  }
+  if ((data['name'] as String).trim().isEmpty ||
+      (data['city'] as String).trim().isEmpty ||
+      (data['interests'] as List).toSet().length != 3) {
+    throw StateError(
+      'Add your name and city, and choose exactly three interests.',
+    );
+  }
+}

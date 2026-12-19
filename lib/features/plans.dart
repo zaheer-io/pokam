@@ -1,0 +1,1063 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/area_map.dart';
+import '../core/ui.dart';
+import '../data/repository.dart';
+import 'discover.dart';
+
+class CreatePlan extends StatefulWidget {
+  const CreatePlan({super.key, required this.repo, this.template = ''});
+  final PokamRepository repo;
+  final String template;
+  @override
+  State<CreatePlan> createState() => _CreatePlanState();
+}
+
+class _CreatePlanState extends State<CreatePlan> {
+  final title = TextEditingController(),
+      area = TextEditingController(),
+      place = TextEditingController();
+  late String category = widget.template.isEmpty ? 'chai' : widget.template;
+  DateTime start = DateTime.now().add(const Duration(hours: 1));
+  bool approval = true, women = false, busy = false;
+  int spots = 4;
+  MapPoint? point;
+  final form = GlobalKey<FormState>();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.template.isNotEmpty && title.text.isEmpty) {
+      title.text = templateTitle(context, widget.template);
+    }
+  }
+
+  @override
+  void dispose() {
+    title.dispose();
+    area.dispose();
+    place.dispose();
+    super.dispose();
+  }
+
+  Future<void> chooseTime() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: start,
+      firstDate: DateUtils.dateOnly(now),
+      lastDate: DateUtils.dateOnly(now.add(const Duration(hours: 48))),
+    );
+    if (day == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(start),
+    );
+    if (time != null && mounted) {
+      setState(
+        () => start = DateTime(
+          day.year,
+          day.month,
+          day.day,
+          time.hour,
+          time.minute,
+        ),
+      );
+    }
+  }
+
+  Future<void> submit() async {
+    if (!form.currentState!.validate()) return;
+    await guard(context, () async {
+      final now = DateTime.now();
+      if (!start.isAfter(now) ||
+          start.isAfter(now.add(const Duration(hours: 48)))) {
+        throw StateError(
+          tr(
+            context,
+            'Choose a start in the next 48 hours.',
+            'അടുത്ത 48 മണിക്കൂറിനുള്ളിലെ സമയം തിരഞ്ഞെടുക്കുക.',
+          ),
+        );
+      }
+      if (point == null) {
+        throw StateError(
+          tr(
+            context,
+            'Choose an approximate area pin.',
+            'ഏകദേശ സ്ഥലം തിരഞ്ഞെടുക്കുക.',
+          ),
+        );
+      }
+      final publish = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  tr(sheet, 'Review your plan', 'പ്ലാൻ പരിശോധിക്കുക'),
+                  style: Theme.of(sheet).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  title.text.trim(),
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(categories[category]!.$3),
+                  title: Text(categoryName(sheet, category)),
+                  subtitle: Text(planTime(sheet, start)),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.place_outlined),
+                  title: Text(area.text.trim()),
+                  subtitle: Text(place.text.trim()),
+                ),
+                Text(
+                  '$spots ${tr(sheet, 'spots', 'ഇടങ്ങൾ')} · ${approval ? tr(sheet, 'Host approval', 'ഹോസ്റ്റിന്റെ അംഗീകാരം') : tr(sheet, 'Open join', 'നേരിട്ട് ചേരാം')}',
+                ),
+                if (women) Text(tr(sheet, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
+                const SizedBox(height: 14),
+                FilledButton(
+                  onPressed: () => Navigator.pop(sheet, true),
+                  child: Text(tr(sheet, 'Post plan', 'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക')),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(sheet, false),
+                  child: Text(tr(sheet, 'Keep editing', 'തിരുത്തൽ തുടരുക')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (publish != true || !mounted) return;
+      setState(() => busy = true);
+      await widget.repo.run('create', {
+        'title': title.text.trim(),
+        'area_name': area.text.trim(),
+        'exact_place': place.text.trim(),
+        'category': category,
+        'starts_at': start.toUtc().toIso8601String(),
+        'max_spots': spots,
+        'join_mode': approval ? 'approval' : 'open',
+        'women_only': women,
+        'lat': point!.lat,
+        'lng': point!.lng,
+      });
+      if (mounted) Navigator.pop(context, true);
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  Widget field(TextEditingController controller, String label, int length) =>
+      TextFormField(
+        controller: controller,
+        maxLength: length,
+        decoration: InputDecoration(labelText: label),
+        validator: (value) => value?.trim().isNotEmpty == true
+            ? null
+            : tr(context, 'Required', 'ആവശ്യമാണ്'),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(tr(context, 'Create a plan', 'പ്ലാൻ ഉണ്ടാക്കുക')),
+    ),
+    body: Form(
+      key: form,
+      child: Content(
+        children: [
+          field(title, tr(context, 'Plan title', 'പ്ലാനിന്റെ പേര്'), 80),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final key in categories.keys)
+                ChoiceChip(
+                  label: Text(categoryName(context, key)),
+                  avatar: Icon(categories[key]!.$3, size: 16),
+                  selected: category == key,
+                  onSelected: (_) => setState(() => category = key),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Text(
+            tr(context, 'Meeting place', 'കൂടുന്ന സ്ഥലം'),
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          field(area, tr(context, 'Public area', 'പൊതുവായ പ്രദേശം'), 80),
+          field(
+            place,
+            tr(context, 'Exact public meeting place', 'കൃത്യമായ പൊതുസ്ഥലം'),
+            150,
+          ),
+          Text(
+            tr(
+              context,
+              'Tap the map to choose an approximate area. The exact place is visible to approved members.',
+              'ഏകദേശ പ്രദേശം തിരഞ്ഞെടുക്കാൻ മാപ്പിൽ തൊടുക. കൃത്യമായ സ്ഥലം അംഗീകൃത അംഗങ്ങൾക്ക് കാണാം.',
+            ),
+          ),
+          const SizedBox(height: 8),
+          AreaMap(
+            point: point,
+            select: (value) => setState(() => point = value),
+          ),
+          const SizedBox(height: 14),
+          Panel(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.schedule),
+                  title: Text(tr(context, 'Starts', 'തുടക്കം')),
+                  subtitle: Text(planTime(context, start)),
+                  trailing: const Icon(Icons.edit_calendar_outlined),
+                  onTap: chooseTime,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.group_outlined),
+                  title: Text(
+                    tr(context, 'Group size', 'ഗ്രൂപ്പിന്റെ വലിപ്പം'),
+                  ),
+                  subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
+                        onPressed: spots == 2
+                            ? null
+                            : () => setState(() => spots--),
+                        icon: const Icon(Icons.remove),
+                      ),
+                      Text('$spots'),
+                      IconButton(
+                        tooltip: tr(context, 'More spots', 'കൂട്ടുക'),
+                        onPressed: spots == 8
+                            ? null
+                            : () => setState(() => spots++),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  value: approval,
+                  onChanged: (value) => setState(() => approval = value),
+                  title: Text(
+                    tr(context, 'Approve requests', 'അഭ്യർത്ഥനകൾ അംഗീകരിക്കുക'),
+                  ),
+                ),
+                SwitchListTile(
+                  value: women,
+                  onChanged: (value) => setState(() => women = value),
+                  title: Text(tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: busy ? null : submit,
+            child: Text(tr(context, 'Review plan', 'പ്ലാൻ പരിശോധിക്കുക')),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class PlanDetail extends StatefulWidget {
+  const PlanDetail({
+    super.key,
+    required this.repo,
+    required this.initial,
+    this.lifecycleEnabled = false,
+    required this.contact,
+    this.available = const [],
+  });
+  final PokamRepository repo;
+  final PokamData initial;
+  final bool lifecycleEnabled;
+  final PokamData? contact;
+  final List<PokamData> available;
+  @override
+  State<PlanDetail> createState() => _PlanDetailState();
+}
+
+class _PlanDetailState extends State<PlanDetail> {
+  late PokamData plan = widget.initial;
+  bool busy = false;
+
+  Future<void> reload() async {
+    final home = await widget.repo.run('home');
+    final updated = rows(home['plans'])
+        .where((p) => p['id'] == plan['id'])
+        .firstOrNull;
+    if (!mounted) return;
+    if (updated == null) {
+      Navigator.pop(context);
+    } else {
+      setState(() => plan = updated);
+    }
+  }
+
+  Future<void> act(String action, [PokamData data = const {}]) async {
+    setState(() => busy = true);
+    await guard(context, () async {
+      await widget.repo.run(action, {'plan_id': plan['id'], ...data});
+      await reload();
+      if (mounted && (action == 'report' || action == 'invite')) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                action == 'invite' ? 'Invitation sent' : 'Report submitted',
+                action == 'invite' ? 'ക്ഷണം അയച്ചു' : 'റിപ്പോർട്ട് അയച്ചു',
+              ),
+            ),
+          ),
+        );
+      }
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
+  Future<void> safety(String action) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => _SafetyDialog(action),
+    );
+    if (result == null || !mounted) return;
+    await act(action == 'block' ? 'block' : 'report', {
+      if (action != 'plan') 'user_id': plan['host_id'],
+      if (action == 'plan') 'target_plan_id': plan['id'],
+      if (action != 'block') 'reason': result,
+    });
+  }
+
+  Future<void> share() => guard(context, () async {
+    final contact = widget.contact;
+    if (contact == null) {
+      throw StateError(
+        tr(
+          context,
+          'Add a trusted contact in Profile first.',
+          'ആദ്യം പ്രൊഫൈലിൽ വിശ്വസ്ത കോൺടാക്റ്റ് ചേർക്കുക.',
+        ),
+      );
+    }
+    final message = tr(context, 'I’m at the plan', 'ഞാൻ പ്ലാനിന്റെ സ്ഥലത്താണ്');
+    final uri = Uri(
+      scheme: 'sms',
+      path: contact['phone'] as String,
+      query:
+          'body=${Uri.encodeComponent('$message: ${plan['title']} · ${plan['exact_place']}')}',
+    );
+    final failure = tr(
+      context,
+      'Unable to open your SMS app.',
+      'എസ്എംഎസ് ആപ്പ് തുറക്കാനായില്ല.',
+    );
+    if (!await launchUrl(uri)) throw StateError(failure);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final status = plan['member_status'];
+    final host = status == 'host';
+    final approved = host || status == 'approved';
+    final start = starts(plan);
+    final ended = !start.isAfter(DateTime.now());
+    final chatOpen = start
+        .add(const Duration(hours: 24))
+        .isAfter(DateTime.now());
+    final full = plan['joined'] >= plan['max_spots'];
+    final members = rows(plan['members']);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(tr(context, 'Plan details', 'പ്ലാൻ വിവരങ്ങൾ')),
+        actions: [
+          if (!host)
+            PopupMenuButton<String>(
+              enabled: !busy,
+              onSelected: safety,
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'plan',
+                  child: Text(
+                    tr(context, 'Report plan', 'പ്ലാൻ റിപ്പോർട്ട് ചെയ്യുക'),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'user',
+                  child: Text(
+                    tr(
+                      context,
+                      'Report host',
+                      'ഹോസ്റ്റിനെ റിപ്പോർട്ട് ചെയ്യുക',
+                    ),
+                  ),
+                ),
+                PopupMenuItem(
+                  value: 'block',
+                  child: Text(tr(context, 'Block host', 'ഹോസ്റ്റിനെ തടയുക')),
+                ),
+              ],
+            ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: reload,
+        child: Content(
+          children: [
+            PlanCard(plan: plan, tap: () {}),
+            const SizedBox(height: 12),
+            Panel(
+              child: Column(
+                children: [
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.person_outline),
+                    ),
+                    title: Text(plan['host_name'] as String),
+                    subtitle: Text(tr(context, 'Host', 'ഹോസ്റ്റ്')),
+                  ),
+                  const Divider(height: 12),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      approved ? Icons.place_outlined : Icons.lock_outline,
+                      color: green,
+                    ),
+                    title: Text(
+                      approved
+                          ? plan['exact_place'] as String? ?? ''
+                          : plan['area_name'] as String,
+                    ),
+                    subtitle: Text(
+                      approved
+                          ? tr(context, 'Meeting place', 'കൂടുന്ന സ്ഥലം')
+                          : tr(
+                              context,
+                              'Exact place unlocks after approval',
+                              'അംഗീകാരത്തിന് ശേഷം കൃത്യമായ സ്ഥലം കാണാം',
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (status == 'requested')
+              Panel(
+                child: Text(
+                  tr(
+                    context,
+                    'Waiting for the host to approve your request.',
+                    'ഹോസ്റ്റിന്റെ അംഗീകാരത്തിനായി കാത്തിരിക്കുന്നു.',
+                  ),
+                ),
+              ),
+            if (status == 'rejected')
+              Panel(
+                child: Text(
+                  tr(
+                    context,
+                    'The host declined your request.',
+                    'ഹോസ്റ്റ് അഭ്യർത്ഥന നിരസിച്ചു.',
+                  ),
+                ),
+              ),
+            if (status == null && !ended)
+              FilledButton(
+                onPressed: busy || full ? null : () => act('join'),
+                child: Text(
+                  full
+                      ? tr(context, 'Plan is full', 'പ്ലാൻ നിറഞ്ഞു')
+                      : plan['join_mode'] == 'approval' &&
+                            plan['invited'] != true
+                      ? tr(context, 'Request to join', 'ചേരാൻ അഭ്യർത്ഥിക്കുക')
+                      : tr(context, 'Join plan', 'പ്ലാനിൽ ചേരുക'),
+                ),
+              ),
+            if (status == 'withdrawn')
+              Text(
+                tr(
+                  context,
+                  'You withdrew from this plan.',
+                  'നിങ്ങൾ ഈ പ്ലാനിൽ നിന്ന് പിന്മാറി.',
+                ),
+              ),
+            if (widget.lifecycleEnabled &&
+                !ended &&
+                (host || approved || status == 'requested'))
+              OutlinedButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final label = host
+                            ? tr(
+                                context,
+                                'Cancel this plan',
+                                'പ്ലാൻ റദ്ദാക്കുക',
+                              )
+                            : tr(
+                                context,
+                                'Withdraw from plan',
+                                'പ്ലാനിൽ നിന്ന് പിന്മാറുക',
+                              );
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: Text(label),
+                            content: Text(
+                              host
+                                  ? tr(
+                                      ctx,
+                                      'Members will see the cancellation in My Plans.',
+                                      'അംഗങ്ങൾക്ക് റദ്ദാക്കൽ എന്റെ പ്ലാനുകളിൽ കാണാം.',
+                                    )
+                                  : tr(
+                                      ctx,
+                                      'Your place or request will be released. You cannot rejoin this plan.',
+                                      'ഈ പ്ലാനിലെ സ്ഥാനം നഷ്ടമാകും. വീണ്ടും ചേരാനാവില്ല.',
+                                    ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: Text(tr(ctx, 'Go back', 'മടങ്ങുക')),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: Text(label),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (confirmed == true && mounted) {
+                          await act(host ? 'cancel' : 'withdraw');
+                        }
+                      },
+                child: Text(
+                  host
+                      ? tr(context, 'Cancel plan', 'പ്ലാൻ റദ്ദാക്കുക')
+                      : tr(context, 'Withdraw', 'പിന്മാറുക'),
+                ),
+              ),
+            if (approved) ...[
+              if (chatOpen)
+                FilledButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PlanChat(repo: widget.repo, plan: plan),
+                    ),
+                  ),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: Text(tr(context, 'Open plan chat', 'പ്ലാൻ ചാറ്റ്')),
+                ),
+              OutlinedButton.icon(
+                onPressed: share,
+                icon: const Icon(Icons.sms_outlined),
+                label: Text(
+                  tr(context, 'I’m at the plan', 'ഞാൻ പ്ലാനിന്റെ സ്ഥലത്താണ്'),
+                ),
+              ),
+              if (ended)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: Text(tr(context, 'Who came?', 'ആരൊക്കെ വന്നു?')),
+                  onPressed: () async {
+                    final checks = await showDialog<PokamData>(
+                      context: context,
+                      builder: (_) => _Attendance(
+                        members: [
+                          if (!host)
+                            {
+                              'user_id': plan['host_id'],
+                              'name': plan['host_name'],
+                            },
+                          ...members.where(
+                            (m) =>
+                                m['status'] == 'approved' &&
+                                m['user_id'] != widget.repo.userId,
+                          ),
+                        ],
+                      ),
+                    );
+                    if (checks != null && mounted) {
+                      await act('attendance', checks);
+                    }
+                  },
+                ),
+            ],
+            if (host && !ended && !full && widget.available.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final user = await showDialog<String>(
+                          context: context,
+                          builder: (context) => SimpleDialog(
+                            title: Text(
+                              tr(
+                                context,
+                                'Invite someone who’s free',
+                                'ഒഴിവുള്ള ഒരാളെ ക്ഷണിക്കുക',
+                              ),
+                            ),
+                            children: [
+                              for (final person in widget.available)
+                                SimpleDialogOption(
+                                  onPressed: () =>
+                                      Navigator.pop(context, person['id']),
+                                  child: Text(person['name'] as String),
+                                ),
+                            ],
+                          ),
+                        );
+                        if (user != null && mounted) {
+                          await act('invite', {'user_id': user});
+                        }
+                      },
+                icon: const Icon(Icons.person_add_alt_1_outlined),
+                label: Text(
+                  tr(
+                    context,
+                    'Invite someone who’s free',
+                    'ഒഴിവുള്ള ഒരാളെ ക്ഷണിക്കുക',
+                  ),
+                ),
+              ),
+            if (host)
+              for (final member in members.where(
+                (m) => m['status'] == 'requested' && !ended,
+              ))
+                Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${member['name']} · ${tr(context, 'Wants to join', 'ചേരാൻ ആഗ്രഹിക്കുന്നു')}',
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          OutlinedButton(
+                            onPressed: busy
+                                ? null
+                                : () => act('decide', {
+                                    'user_id': member['user_id'],
+                                    'approve': false,
+                                  }),
+                            child: Text(tr(context, 'Decline', 'നിരസിക്കുക')),
+                          ),
+                          FilledButton(
+                            onPressed: busy || full
+                                ? null
+                                : () => act('decide', {
+                                    'user_id': member['user_id'],
+                                    'approve': true,
+                                  }),
+                            child: Text(tr(context, 'Approve', 'അംഗീകരിക്കുക')),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SafetyDialog extends StatefulWidget {
+  const _SafetyDialog(this.action);
+  final String action;
+  @override
+  State<_SafetyDialog> createState() => _SafetyDialogState();
+}
+
+class _SafetyDialogState extends State<_SafetyDialog> {
+  String reason = '';
+  String? category;
+  static const choices = {
+    'harassment': ('Harassment', 'ഉപദ്രവം'),
+    'safety': ('Threat or safety concern', 'ഭീഷണി അല്ലെങ്കിൽ സുരക്ഷാ പ്രശ്നം'),
+    'spam': ('Spam or scam', 'സ്പാം അല്ലെങ്കിൽ തട്ടിപ്പ്'),
+    'impersonation': ('Impersonation', 'ആൾമാറാട്ടം'),
+    'content': ('Inappropriate content', 'അനുചിതമായ ഉള്ളടക്കം'),
+    'other': ('Other', 'മറ്റുള്ളവ'),
+  };
+  @override
+  Widget build(BuildContext context) {
+    final block = widget.action == 'block';
+    return AlertDialog(
+      title: Text(
+        block
+            ? tr(context, 'Block this host?', 'ഹോസ്റ്റിനെ തടയണോ?')
+            : tr(context, 'Submit a report', 'റിപ്പോർട്ട് അയയ്ക്കുക'),
+      ),
+      content: block
+          ? Text(
+              tr(
+                context,
+                'Their plans and chat messages will be hidden.',
+                'അവരുടെ പ്ലാനുകളും സന്ദേശങ്ങളും മറയ്ക്കും.',
+              ),
+            )
+          : SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: tr(context, 'Category', 'വിഭാഗം'),
+                    ),
+                    items: [
+                      for (final entry in choices.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(
+                            tr(context, entry.value.$1, entry.value.$2),
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => category = value),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    maxLength: 260,
+                    onChanged: (value) => setState(() => reason = value.trim()),
+                    decoration: InputDecoration(
+                      labelText: tr(
+                        context,
+                        'Details (optional)',
+                        'വിശദാംശങ്ങൾ (ഐച്ഛികം)',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(tr(context, 'Cancel', 'റദ്ദാക്കുക')),
+        ),
+        FilledButton(
+          onPressed: block || category != null
+              ? () => Navigator.pop(
+                  context,
+                  block ? '' : '[$category] $reason'.trim(),
+                )
+              : null,
+          child: Text(
+            block
+                ? tr(context, 'Block', 'തടയുക')
+                : tr(context, 'Report', 'റിപ്പോർട്ട് ചെയ്യുക'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Attendance extends StatefulWidget {
+  const _Attendance({required this.members});
+  final List<PokamData> members;
+  @override
+  State<_Attendance> createState() => _AttendanceState();
+}
+
+class _AttendanceState extends State<_Attendance> {
+  final checks = <String, bool>{};
+  int rating = 0;
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr(context, 'Who came?', 'ആരൊക്കെ വന്നു?')),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final member in widget.members) ...[
+            Text(member['name'] as String),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final came in [true, false])
+                  ChoiceChip(
+                    label: Text(
+                      came
+                          ? tr(context, 'Yes', 'അതെ')
+                          : tr(context, 'No', 'ഇല്ല'),
+                    ),
+                    selected: checks[member['user_id']] == came,
+                    onSelected: (_) => setState(
+                      () => checks[member['user_id'] as String] = came,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          Text(tr(context, 'Rate this plan', 'പ്ലാൻ വിലയിരുത്തുക')),
+          Wrap(
+            children: [
+              for (var i = 1; i <= 5; i++)
+                IconButton(
+                  tooltip: '$i / 5',
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 44,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: () => setState(() => rating = i),
+                  icon: Icon(
+                    i <= rating
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(tr(context, 'Cancel', 'റദ്ദാക്കുക')),
+      ),
+      FilledButton(
+        onPressed: checks.isEmpty && rating == 0
+            ? null
+            : () => Navigator.pop(context, {
+                'checks': checks,
+                'rating': rating == 0 ? null : rating,
+              }),
+        child: Text(tr(context, 'Save', 'സൂക്ഷിക്കുക')),
+      ),
+    ],
+  );
+}
+
+class PlanChat extends StatefulWidget {
+  const PlanChat({super.key, required this.repo, required this.plan});
+  final PokamRepository repo;
+  final PokamData plan;
+  @override
+  State<PlanChat> createState() => _PlanChatState();
+}
+
+class _PlanChatState extends State<PlanChat> {
+  final composer = TextEditingController();
+  late final Timer timer;
+  RealtimeChannel? channel;
+  List<PokamData> messages = [];
+  bool sending = false, closed = false, loading = false;
+  String? error;
+  PokamData get planId => {'plan_id': widget.plan['id']};
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+    final repo = widget.repo;
+    if (repo is SupabaseRepository) {
+      channel = repo.client
+          .channel('pokam-chat-${widget.plan['id']}')
+          .onPostgresChanges(
+            event: PostgresChangeEvent.all,
+            schema: 'public',
+            table: 'pokam_chat_updates',
+            filter: PostgresChangeFilter(
+              type: PostgresChangeFilterType.eq,
+              column: 'plan_id',
+              value: widget.plan['id'],
+            ),
+            callback: (_) => refresh(),
+          )
+          .subscribe();
+    }
+    timer = Timer.periodic(const Duration(seconds: 8), (_) => refresh());
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    final repo = widget.repo;
+    if (repo is SupabaseRepository && channel != null) {
+      repo.client.removeChannel(channel!);
+    }
+    composer.dispose();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    if (loading) return;
+    if (starts(widget.plan)
+        .add(const Duration(hours: 24))
+        .isBefore(DateTime.now())) {
+      if (mounted) setState(() => closed = true);
+      return;
+    }
+    loading = true;
+    try {
+      final result = await widget.repo.run('chat', planId);
+      if (mounted) {
+        setState(() {
+          messages = rows(result['messages']);
+          error = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          messages = [];
+          error = tr(
+            context,
+            'Chat is unavailable. Trying again…',
+            'ചാറ്റ് ലഭ്യമല്ല. വീണ്ടും ശ്രമിക്കുന്നു…',
+          );
+        });
+      }
+    } finally {
+      loading = false;
+    }
+  }
+
+  Future<void> send() async {
+    final text = composer.text.trim();
+    if (text.isEmpty || sending) return;
+    setState(() => sending = true);
+    await guard(context, () async {
+      await widget.repo.run('send', {...planId, 'text': text});
+      if (!mounted) return;
+      if (composer.text.trim() == text) composer.clear();
+      await refresh();
+    });
+    if (mounted) setState(() => sending = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.plan['title'] as String)),
+    body: SafeArea(
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            color: lime,
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              closed
+                  ? tr(context, 'Chat closed', 'ചാറ്റ് അടച്ചു')
+                  : tr(
+                      context,
+                      'Chat closes 24 hours after the plan starts.',
+                      'പ്ലാൻ തുടങ്ങി 24 മണിക്കൂറിന് ശേഷം ചാറ്റ് അടയ്ക്കും.',
+                    ),
+            ),
+          ),
+          if (error != null)
+            Padding(padding: const EdgeInsets.all(12), child: Text(error!)),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (messages.isEmpty && error == null && !closed)
+                  Text(
+                    tr(
+                      context,
+                      'Say hello to the group.',
+                      'ഗ്രൂപ്പിൽ ഹലോ പറയുക.',
+                    ),
+                  ),
+                if (!closed)
+                  for (final message in messages)
+                    Align(
+                      alignment: message['user_id'] == widget.repo.userId
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Panel(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                message['name'] as String,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: green,
+                                ),
+                              ),
+                              Text(message['text'] as String),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+          if (!closed)
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: composer,
+                      enabled: error == null,
+                      maxLength: 500,
+                      onSubmitted: (_) => send(),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: tr(
+                          context,
+                          'Write a message',
+                          'സന്ദേശം എഴുതുക',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: sending || error != null ? null : send,
+                    tooltip: tr(context, 'Send message', 'സന്ദേശം അയയ്ക്കുക'),
+                    icon: const Icon(Icons.send_rounded),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
