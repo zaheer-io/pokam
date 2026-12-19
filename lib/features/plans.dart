@@ -8,6 +8,7 @@ import '../core/area_map.dart';
 import '../core/ui.dart';
 import '../data/repository.dart';
 import 'discover.dart';
+import 'location_picker.dart';
 import 'safety.dart';
 
 class CreatePlan extends StatefulWidget {
@@ -28,7 +29,8 @@ class _CreatePlanState extends State<CreatePlan> {
   final title = TextEditingController(),
       description = TextEditingController(),
       area = TextEditingController(),
-      place = TextEditingController();
+      place = TextEditingController(),
+      instructions = TextEditingController();
   late String category =
       (widget.existing?['category'] as String?) ??
       (widget.template.isEmpty ? 'chai' : widget.template);
@@ -38,6 +40,16 @@ class _CreatePlanState extends State<CreatePlan> {
       (widget.existing?['payment_arrangement'] as String?) ?? 'own';
   late String activityLevel =
       (widget.existing?['activity_level'] as String?) ?? 'casual';
+  late String planType =
+      (widget.existing?['plan_type'] as String?) ??
+      (widget.existing?['join_mode'] == 'approval' ? 'closed' : 'open');
+  late String visibility =
+      (widget.existing?['visibility'] as String?) ?? 'public';
+  late String eligibility =
+      (widget.existing?['eligibility'] as String?) ??
+      (widget.existing?['women_only'] == true ? 'women_only' : 'everyone');
+  late bool capacityUnlimited =
+      widget.existing?['capacity_unlimited'] == true;
   late Set<String> languages = {
     for (final l
         in (widget.existing?['languages'] as List?) ?? const ['en', 'ml'])
@@ -45,22 +57,9 @@ class _CreatePlanState extends State<CreatePlan> {
   };
   late DateTime start = widget.existing != null
       ? starts(widget.existing!)
-      : _defaultStart();
-
-  static DateTime _defaultStart() {
-    final candidate = DateTime.now().add(const Duration(hours: 1));
-    if (candidate.hour >= 22 || candidate.hour < 6) {
-      final day = candidate.hour >= 22
-          ? candidate.add(const Duration(days: 1))
-          : candidate;
-      return DateTime(day.year, day.month, day.day, 9, 0);
-    }
-    return candidate;
-  }
-  late bool approval = widget.existing != null
-      ? widget.existing!['join_mode'] == 'approval'
-      : true;
-  late bool women = widget.existing?['women_only'] == true;
+      : DateTime.now().add(const Duration(hours: 1));
+  bool get approval => planType == 'closed';
+  bool get women => eligibility == 'women_only';
   bool busy = false;
   late int spots = (widget.existing?['max_spots'] as int?) ?? 4;
   late int minParticipants =
@@ -68,7 +67,7 @@ class _CreatePlanState extends State<CreatePlan> {
   late int durationMinutes =
       (widget.existing?['duration_minutes'] as int?) ?? 90;
   late int minAllowedSpots = widget.existing != null
-      ? ((widget.existing!['joined'] as int?) ?? 2).clamp(2, 8)
+      ? ((widget.existing!['joined'] as int?) ?? 2).clamp(2, 500)
       : 2;
   MapPoint? point;
   final form = GlobalKey<FormState>();
@@ -84,6 +83,7 @@ class _CreatePlanState extends State<CreatePlan> {
       description.text = (ex['description'] as String?) ?? '';
       area.text = (ex['area_name'] as String?) ?? '';
       place.text = (ex['exact_place'] as String?) ?? '';
+      instructions.text = (ex['additional_instructions'] as String?) ?? '';
       if (ex['lat'] is num && ex['lng'] is num) {
         point = (
           lat: (ex['lat'] as num).toDouble(),
@@ -107,6 +107,7 @@ class _CreatePlanState extends State<CreatePlan> {
     description.dispose();
     area.dispose();
     place.dispose();
+    instructions.dispose();
     super.dispose();
   }
 
@@ -114,9 +115,9 @@ class _CreatePlanState extends State<CreatePlan> {
     final now = DateTime.now();
     final day = await showDatePicker(
       context: context,
-      initialDate: start,
+      initialDate: start.isAfter(now) ? start : now,
       firstDate: DateUtils.dateOnly(now),
-      lastDate: DateUtils.dateOnly(now.add(const Duration(hours: 48))),
+      lastDate: DateUtils.dateOnly(now.add(const Duration(days: 90))),
     );
     if (day == null || !mounted) return;
     final time = await showTimePicker(
@@ -140,13 +141,12 @@ class _CreatePlanState extends State<CreatePlan> {
     if (!form.currentState!.validate()) return;
     await guard(context, () async {
       final now = DateTime.now();
-      if (!start.isAfter(now) ||
-          start.isAfter(now.add(const Duration(hours: 48)))) {
+      if (!start.isAfter(now)) {
         throw StateError(
           tr(
             context,
-            'Choose a start in the next 48 hours.',
-            'അടുത്ത 48 മണിക്കൂറിനുള്ളിലെ സമയം തിരഞ്ഞെടുക്കുക.',
+            'Choose a start time in the future.',
+            'ഭാവിയിലെ ഒരു സമയം തിരഞ്ഞെടുക്കുക.',
           ),
         );
       }
@@ -194,7 +194,8 @@ class _CreatePlanState extends State<CreatePlan> {
                   subtitle: Text(place.text.trim()),
                 ),
                 Text(
-                  '$spots ${tr(sheet, 'spots', 'ഇടങ്ങൾ')} · ${approval ? tr(sheet, 'Host approval', 'ഹോസ്റ്റിന്റെ അംഗീകാരം') : tr(sheet, 'Open join', 'നേരിട്ട് ചേരാം')}',
+                  '${planType == 'closed' ? tr(sheet, 'Closed Plan (Approval required)', 'ക്ലോസ്ഡ് പ്ലാൻ') : tr(sheet, 'Open Plan (Join directly)', 'ഓപ്പൺ പ്ലാൻ')} · '
+                  '${capacityUnlimited ? tr(sheet, 'Unlimited spots', 'പരിധിയില്ലാത്ത അംഗങ്ങൾ') : '$spots ${tr(sheet, 'spots', 'ഇടങ്ങൾ')}'}',
                 ),
                 if (women) Text(tr(sheet, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
                 const SizedBox(height: 14),
@@ -223,6 +224,7 @@ class _CreatePlanState extends State<CreatePlan> {
         'description': description.text.trim(),
         'area_name': area.text.trim(),
         'exact_place': place.text.trim(),
+        'additional_instructions': instructions.text.trim(),
         'category': category,
         'estimated_cost': estimatedCost,
         'payment_arrangement': paymentArrangement,
@@ -230,8 +232,12 @@ class _CreatePlanState extends State<CreatePlan> {
         'languages': languages.isEmpty ? ['en', 'ml'] : languages.toList(),
         'starts_at': start.toUtc().toIso8601String(),
         'duration_minutes': durationMinutes,
-        'max_spots': spots,
-        'min_participants': minParticipants,
+        'capacity_unlimited': capacityUnlimited,
+        'max_spots': capacityUnlimited ? null : spots,
+        'min_participants': capacityUnlimited ? 2 : minParticipants,
+        'plan_type': planType,
+        'visibility': visibility,
+        'eligibility': eligibility,
         'join_mode': approval ? 'approval' : 'open',
         'women_only': women,
         if (!editing) 'lat': point!.lat,
@@ -338,6 +344,36 @@ class _CreatePlanState extends State<CreatePlan> {
             ),
           ),
           const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => LocationPickerScreen(
+                    titleEn: 'Pick meeting area',
+                    titleMl: 'കൂടുന്ന പ്രദേശം തിരഞ്ഞെടുക്കുക',
+                  ),
+                ),
+              );
+              if (picked != null && mounted) {
+                setState(() {
+                  point = (lat: picked.lat, lng: picked.lng);
+                  if (area.text.trim().isEmpty) {
+                    area.text = picked.displayName;
+                  }
+                });
+              }
+            },
+            icon: const Icon(Icons.search_rounded),
+            label: Text(
+              tr(
+                context,
+                'Search place or cafe on map',
+                'മാപ്പിൽ സ്ഥലം അല്ലെങ്കിൽ കഫേ തിരയുക',
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
           AreaMap(
             point: point,
             select: (value) => setState(() => point = value),
@@ -379,76 +415,208 @@ class _CreatePlanState extends State<CreatePlan> {
                     },
                   ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.group_outlined),
+                SwitchListTile(
+                  value: capacityUnlimited,
+                  onChanged: (value) =>
+                      setState(() => capacityUnlimited = value),
                   title: Text(
-                    tr(context, 'Group size', 'ഗ്രൂപ്പിന്റെ വലിപ്പം'),
+                    tr(
+                      context,
+                      'Unlimited participants',
+                      'പരിധിയില്ലാത്ത അംഗങ്ങൾ',
+                    ),
                   ),
-                  subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  subtitle: Text(
+                    tr(
+                      context,
+                      'Turn off to set a fixed max count',
+                      'നിശ്ചിത എണ്ണം നിശ്ചയിക്കാൻ ഓഫ് ചെയ്യുക',
+                    ),
+                  ),
+                ),
+                if (!capacityUnlimited)
+                  ListTile(
+                    leading: const Icon(Icons.group_outlined),
+                    title: Text(
+                      tr(context, 'Max participants', 'പരമാവധി അംഗങ്ങൾ'),
+                    ),
+                    subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
+                          onPressed: spots <= minAllowedSpots
+                              ? null
+                              : () => setState(() {
+                                  spots--;
+                                  if (minParticipants > spots) {
+                                    minParticipants = spots;
+                                  }
+                                }),
+                          icon: const Icon(Icons.remove),
+                        ),
+                        Text('$spots'),
+                        IconButton(
+                          tooltip: tr(context, 'More spots', 'കൂട്ടുക'),
+                          onPressed: spots >= 500
+                              ? null
+                              : () => setState(() => spots++),
+                          icon: const Icon(Icons.add),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (!capacityUnlimited)
+                  ListTile(
+                    leading: const Icon(Icons.people_outline),
+                    title: Text(
+                      tr(context, 'Minimum participants', 'കുറഞ്ഞ അംഗങ്ങൾ'),
+                    ),
+                    subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: tr(context, 'Fewer minimum', 'കുറയ്ക്കുക'),
+                          onPressed: minParticipants <= 2
+                              ? null
+                              : () => setState(() => minParticipants--),
+                          icon: const Icon(Icons.remove),
+                        ),
+                        Text('$minParticipants'),
+                        IconButton(
+                          tooltip: tr(context, 'More minimum', 'കൂട്ടുക'),
+                          onPressed: minParticipants >= spots
+                              ? null
+                              : () => setState(() => minParticipants++),
+                          icon: const Icon(Icons.add),
+                        ),
+                      ],
+                    ),
+                  ),
+                const Divider(height: 12),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      IconButton(
-                        tooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
-                        onPressed: spots <= minAllowedSpots
-                            ? null
-                            : () => setState(() {
-                                spots--;
-                                if (minParticipants > spots) {
-                                  minParticipants = spots;
-                                }
-                              }),
-                        icon: const Icon(Icons.remove),
+                      Text(
+                        tr(context, 'Participation type', 'പങ്കാളിത്ത രീതി'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
-                      Text('$spots'),
-                      IconButton(
-                        tooltip: tr(context, 'More spots', 'കൂട്ടുക'),
-                        onPressed: spots == 8
-                            ? null
-                            : () => setState(() => spots++),
-                        icon: const Icon(Icons.add),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          ChoiceChip(
+                            showCheckmark: false,
+                            selected: planType == 'open',
+                            avatar: const Icon(Icons.lock_open_outlined, size: 16),
+                            label: Text(
+                              tr(context, 'Open Plan', 'ഓപ്പൺ പ്ലാൻ'),
+                            ),
+                            onSelected: (_) =>
+                                setState(() => planType = 'open'),
+                          ),
+                          ChoiceChip(
+                            showCheckmark: false,
+                            selected: planType == 'closed',
+                            avatar: const Icon(Icons.lock_outline, size: 16),
+                            label: Text(
+                              tr(context, 'Closed Plan', 'ക്ലോസ്ഡ് പ്ലാൻ'),
+                            ),
+                            onSelected: (_) =>
+                                setState(() => planType = 'closed'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        planType == 'open'
+                            ? tr(
+                                context,
+                                'Eligible people join directly without approval.',
+                                'യോഗ്യതയുള്ളവർക്ക് നേരിട്ട് ചേരാം.',
+                              )
+                            : tr(
+                                context,
+                                'People send a request and you approve or decline.',
+                                'അംഗീകാരത്തിന് ശേഷം മാത്രമേ ചേരാനാകൂ.',
+                              ),
+                        style: const TextStyle(fontSize: 11, color: muted),
                       ),
                     ],
                   ),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.people_outline),
-                  title: Text(
-                    tr(context, 'Minimum participants', 'കുറഞ്ഞ അംഗങ്ങൾ'),
-                  ),
-                  subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: tr(context, 'Fewer minimum', 'കുറയ്ക്കുക'),
-                        onPressed: minParticipants <= 2
-                            ? null
-                            : () => setState(() => minParticipants--),
-                        icon: const Icon(Icons.remove),
+                  leading: const Icon(Icons.visibility_outlined),
+                  title: Text(tr(context, 'Visibility', 'ദൃശ്യത')),
+                  trailing: DropdownButton<String>(
+                    value: visibility,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'public',
+                        child: Text(tr(context, 'Public', 'പൊതുവായത്')),
                       ),
-                      Text('$minParticipants'),
-                      IconButton(
-                        tooltip: tr(context, 'More minimum', 'കൂട്ടുക'),
-                        onPressed: minParticipants >= spots
-                            ? null
-                            : () => setState(() => minParticipants++),
-                        icon: const Icon(Icons.add),
+                      DropdownMenuItem(
+                        value: 'unlisted',
+                        child: Text(tr(context, 'Unlisted', 'ലിങ്ക് മാത്രം')),
                       ),
                     ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => visibility = v);
+                    },
                   ),
                 ),
-                SwitchListTile(
-                  value: approval,
-                  onChanged: (value) => setState(() => approval = value),
-                  title: Text(
-                    tr(context, 'Approve requests', 'അഭ്യർത്ഥനകൾ അംഗീകരിക്കുക'),
+                ListTile(
+                  leading: const Icon(Icons.diversity_3_outlined),
+                  title: Text(tr(context, 'Eligibility', 'യോഗ്യത')),
+                  trailing: DropdownButton<String>(
+                    value: eligibility,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      DropdownMenuItem(
+                        value: 'everyone',
+                        child: Text(tr(context, 'Everyone', 'എല്ലാവർക്കും')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'women_only',
+                        child: Text(
+                          tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം'),
+                        ),
+                      ),
+                      DropdownMenuItem(
+                        value: 'adults_only',
+                        child: Text(tr(context, 'Adults (18+)', 'മുതിർന്നവർ (18+)')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'youth_only',
+                        child: Text(
+                          tr(context, 'Youth (13–17)', 'യുവാക്കൾ (13–17)'),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => eligibility = v);
+                    },
                   ),
                 ),
-                SwitchListTile(
-                  value: women,
-                  onChanged: (value) => setState(() => women = value),
-                  title: Text(tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: TextFormField(
+                    controller: instructions,
+                    maxLength: 400,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: tr(
+                        context,
+                        'Additional instructions (optional)',
+                        'കൂടുതൽ നിർദ്ദേശങ്ങൾ (നിർബന്ധമില്ല)',
+                      ),
+                    ),
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.payments_outlined),
@@ -705,11 +873,21 @@ class _PlanDetailState extends State<PlanDetail> {
     final host = status == 'host';
     final approved = host || status == 'approved';
     final start = starts(plan);
-    final ended = !start.isAfter(DateTime.now());
-    final chatOpen = start
-        .add(const Duration(hours: 24))
-        .isAfter(DateTime.now());
-    final full = plan['joined'] >= plan['max_spots'];
+    final lifeStatus = plan['lifecycle_status'] as String?;
+    final isCompleted =
+        lifeStatus == 'completed' || plan['completed_at'] != null;
+    final isCancelled =
+        lifeStatus == 'cancelled' || plan['cancelled'] == true;
+    final ended = isCompleted || isCancelled || !start.isAfter(DateTime.now());
+    final chatOpen = !isCancelled &&
+        start.add(const Duration(hours: 24)).isAfter(DateTime.now());
+    final isUnlimited = plan['capacity_unlimited'] == true;
+    final full =
+        !isUnlimited &&
+        plan['max_spots'] != null &&
+        plan['joined'] >= plan['max_spots'];
+    final isClosedPlan =
+        plan['plan_type'] == 'closed' || plan['join_mode'] == 'approval';
     final members = rows(plan['members']);
     return Scaffold(
       appBar: AppBar(
@@ -794,6 +972,22 @@ class _PlanDetailState extends State<PlanDetail> {
                       ),
                     ),
                   ],
+                  if (plan['additional_instructions'] is String &&
+                      (plan['additional_instructions'] as String)
+                          .trim()
+                          .isNotEmpty) ...[
+                    const Divider(height: 12),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          '${tr(context, 'Instructions:', 'നിർദ്ദേശങ്ങൾ:')} ${plan['additional_instructions']}',
+                          style: const TextStyle(color: muted, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
                   const Divider(height: 12),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -801,6 +995,16 @@ class _PlanDetailState extends State<PlanDetail> {
                       spacing: 12,
                       runSpacing: 4,
                       children: [
+                        Text(
+                          isClosedPlan
+                              ? tr(context, 'Closed Plan', 'ക്ലോസ്ഡ് പ്ലാൻ')
+                              : tr(context, 'Open Plan', 'ഓപ്പൺ പ്ലാൻ'),
+                          style: const TextStyle(
+                            color: green,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         Text(
                           costLabel(context, plan['estimated_cost'] as String?),
                           style: const TextStyle(color: muted, fontSize: 12),
@@ -953,7 +1157,7 @@ class _PlanDetailState extends State<PlanDetail> {
               ),
               const SizedBox(height: 10),
             ],
-            if (widget.lifecycleV2 && host && !ended) ...[
+            if (widget.lifecycleV2 && host && !isCompleted && !isCancelled) ...[
               OutlinedButton.icon(
                 onPressed: busy ? null : editPlan,
                 icon: const Icon(Icons.edit_outlined),
@@ -962,7 +1166,29 @@ class _PlanDetailState extends State<PlanDetail> {
                 ),
               ),
               const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => act('complete_plan'),
+                icon: const Icon(Icons.check_circle_outline),
+                label: Text(
+                  tr(context, 'Mark plan completed', 'പൂർത്തിയായതായി അടയാളപ്പെടുത്തുക'),
+                ),
+              ),
+              const SizedBox(height: 8),
             ],
+            if (isCancelled)
+              Panel(
+                child: Text(
+                  tr(context, 'Plan cancelled', 'പ്ലാൻ റദ്ദാക്കി'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            if (isCompleted && !isCancelled)
+              Panel(
+                child: Text(
+                  tr(context, 'Plan completed', 'പ്ലാൻ പൂർത്തിയായി'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
             if (widget.lifecycleEnabled &&
                 !ended &&
                 (host || approved || status == 'requested'))

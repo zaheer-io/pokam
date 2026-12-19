@@ -96,9 +96,13 @@ class _DiscoverState extends State<Discover> {
     final plans = rows(widget.home['plans']).where((plan) {
       final date = starts(plan);
       final key = plan['category'] as String;
+      final isUnlimited = plan['capacity_unlimited'] == true;
+      final isFull =
+          !isUnlimited &&
+          plan['max_spots'] != null &&
+          plan['joined'] >= plan['max_spots'];
       if (!date.isAfter(now) ||
-          date.isAfter(now.add(const Duration(hours: 48))) ||
-          plan['joined'] >= plan['max_spots'] ||
+          isFull ||
           (category.isNotEmpty && category != key)) {
         return false;
       }
@@ -430,7 +434,19 @@ class PlanCard extends StatelessWidget {
                             color: green,
                           ),
                         ),
-                        if (plan['women_only'] == true)
+                        Text(
+                          (plan['plan_type'] == 'closed' ||
+                                  plan['join_mode'] == 'approval')
+                              ? tr(context, 'Closed Plan', 'ക്ലോസ്ഡ്')
+                              : tr(context, 'Open Plan', 'ഓപ്പൺ'),
+                          style: const TextStyle(
+                            fontSize: 10,
+                            color: green,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (plan['women_only'] == true ||
+                            plan['eligibility'] == 'women_only')
                           Text(
                             tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം'),
                             style: const TextStyle(
@@ -471,7 +487,9 @@ class PlanCard extends StatelessWidget {
                       children: [
                         _meta(
                           Icons.group_outlined,
-                          '${plan['joined']}/${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')}',
+                          plan['capacity_unlimited'] == true
+                              ? '${plan['joined']} ${tr(context, 'joined · Unlimited', 'ചേർന്നു · പരിധിയില്ല')}'
+                              : '${plan['joined']}/${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')}',
                         ),
                         _meta(
                           Icons.payments_outlined,

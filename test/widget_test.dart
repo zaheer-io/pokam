@@ -351,4 +351,48 @@ void main() {
       isTrue,
     );
   });
+
+  test(
+    'open plan with unlimited capacity allows future scheduling beyond 48h and complete_plan',
+    () async {
+      final repo = DemoRepository(prefs);
+      final future = DateTime.now().toUtc().add(const Duration(days: 5));
+      await repo.run('create', {
+        'title': 'Weekend Marine Drive walk',
+        'category': 'beach',
+        'area_name': 'Marine Drive',
+        'exact_place': 'Main jetty entrance',
+        'lat': 9.9816,
+        'lng': 76.2756,
+        'starts_at': future.toIso8601String(),
+        'duration_minutes': 90,
+        'capacity_unlimited': true,
+        'plan_type': 'open',
+        'visibility': 'public',
+        'eligibility': 'everyone',
+      });
+      final created = rows((await repo.run('home'))['plans'])
+          .firstWhere((p) => p['title'] == 'Weekend Marine Drive walk');
+      expect(created['plan_type'], 'open');
+      expect(created['capacity_unlimited'], isTrue);
+      await repo.run('complete_plan', {'plan_id': created['id']});
+      final after = rows((await repo.run('home'))['plans'])
+          .firstWhere((p) => p['id'] == created['id']);
+      expect(after['lifecycle_status'], 'completed');
+    },
+  );
+
+  test('save_location updates user city and coordinates', () async {
+    final repo = DemoRepository(prefs);
+    await repo.run('save_location', {
+      'lat': 9.9658,
+      'lng': 76.2421,
+      'city': 'Fort Kochi',
+      'locality': 'Fort Kochi',
+      'state': 'Kerala',
+      'country': 'India',
+    });
+    final home = await repo.run('home');
+    expect((home['profile'] as Map)['city'], 'Fort Kochi');
+  });
 }

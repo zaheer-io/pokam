@@ -152,3 +152,29 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [x] Applied `20261219000500_ops_and_cron_schedule.sql` and `20261219000600_rich_plan_details.sql` to Supabase.
 - [ ] Apply `supabase/migrations/20261219000700_waitlist_and_my_plans.sql` to Supabase.
 - [ ] Run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/waitlist_and_my_plans.sql` on staging if desired.
+
+---
+
+## Phase 7 — Open/Closed Plans, Flexible Capacity, Location Picker & 5-Tab Nav
+
+### What was done
+- **Migration:** `supabase/migrations/20261219000800_open_closed_flexible_plans.sql`
+  - Added `plan_type` (`open`/`closed`), `visibility` (`public`/`unlisted`), `capacity_unlimited`, `max_spots` (nullable when unlimited, 2–500 when fixed), `eligibility` (`everyone`/`women_only`/`adults_only`/`youth_only`), `additional_instructions`, and `completed_at` on `pokam_private.plans`.
+  - Added `is_minor`, `parental_consent_at`, `location_lat`, `location_lng`, `locality`, `state`, `country` on `pokam_private.profiles`.
+  - **Removed 7-day late-night / women-only hosting block and 48h cap** in `create` & `edit_plan` (retaining past-time rejection and atomic capacity checks under `pg_advisory_xact_lock`).
+  - **Removed blanket 18+ gate** in `save_profile`, replacing it with minimum age 13 + server-computed `is_minor` flag + `parental_consent` check + `adults_only` / `youth_only` isolation.
+  - Added `complete_plan` and `save_location` RPC actions; backfilled existing plans to `open`/`closed` & `eligibility`.
+- **Location Services & Map Picker:**
+  - Added `lib/core/location_service.dart` (debounced autocomplete, in-memory cache, rate-limit backoff, configurable `--dart-define=GEOCODING_API_URL=...` Photon/OSM endpoint, curated Kerala/Kochi fallback).
+  - Added `lib/features/location_picker.dart` (search autocomplete, interactive OSM map with tap-to-place pin, recenter, skip option, structured locality/city/state/country card, and OSM attribution).
+- **UI & Navigation:**
+  - Redesigned `CreatePlan` (`lib/features/plans.dart`) with **Open Plan / Closed Plan** selection, **Visibility**, **Unlimited / Fixed capacity (2–500)**, **Eligibility**, **Additional instructions**, **LocationPickerScreen** button, and preview sheet.
+  - Updated `PlanCard` (`lib/features/discover.dart`) and `PlanDetail` (`lib/features/plans.dart`) with Open/Closed badges, Unlimited capacity display, `complete_plan` button, and contextual statuses (`Plan Cancelled`, `Plan Completed`).
+  - Upgraded bottom navigation in `lib/main.dart` to **5 tabs: Discover, My plans, Create, Activity (Notifications Inbox), Profile** + **Update location** tile.
+- **Tests:** Added tests for open/unlimited plans beyond 48h, `complete_plan`, and `save_location` (17/17 passing).
+
+### Needed from your side
+- [ ] Apply `supabase/migrations/20261219000800_open_closed_flexible_plans.sql` to Supabase (after `000700`).
+- [ ] **Legal review before allowing under-18 users in India:** DPDP Act 2023 requires *verifiable* parental consent for minors (a checkbox alone is not sufficient in production).
+- [ ] Optional: configure `--dart-define=GEOCODING_API_URL=https://...` (Photon / MapTiler / Geoapify) for production-scale autocomplete.
+- [ ] Optional: add native `geolocator` plugin + Android/iOS location permissions when ready for live GPS auto-detection.

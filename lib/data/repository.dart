@@ -337,6 +337,7 @@ class DemoRepository implements PokamRepository {
         'safety_v2': true,
         'discovery_v2': true,
         'waitlist_enabled': true,
+        'flexible_plans': true,
         'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
             .where((n) => n['read_at'] == null)
@@ -361,6 +362,8 @@ class DemoRepository implements PokamRepository {
           final end = start.add(Duration(minutes: dur));
           final status = plan['cancelled'] == true
               ? 'cancelled'
+              : plan['completed_at'] != null
+              ? 'completed'
               : plan['hidden'] == true
               ? 'hidden'
               : !end.isAfter(now)
@@ -444,43 +447,37 @@ class DemoRepository implements PokamRepository {
         case 'create':
           final start = DateTime.parse(data['starts_at'] as String);
           final now = DateTime.now();
-          final spots = data['max_spots'] as int;
+          final unlimited = data['capacity_unlimited'] == true;
+          final spots = unlimited ? null : ((data['max_spots'] as int?) ?? 4);
           final dur = (data['duration_minutes'] as int?) ?? 90;
           final minP = (data['min_participants'] as int?) ?? 2;
-          if (!start.isAfter(now) ||
-              start.isAfter(now.add(const Duration(hours: 48))) ||
-              spots < 2 ||
-              spots > 8) {
-            throw StateError(
-              'Choose 2–8 spots and a time in the next 48 hours.',
-            );
+          if (!start.isAfter(now)) {
+            throw StateError('Choose a start time in the future.');
+          }
+          if (!unlimited && (spots! < 2 || spots > 500)) {
+            throw StateError('Participant capacity must be between 2 and 500.');
           }
           if (dur < 15 || dur > 720) {
             throw StateError(
               'Choose a duration between 15 minutes and 12 hours.',
             );
           }
-          if (minP < 2 || minP > spots) {
-            throw StateError(
-              'Minimum participants must be between 2 and the group size.',
-            );
-          }
-          if (plans
-                  .where(
-                    (p) =>
-                        p['host_id'] == userId &&
-                        now.difference(
-                              DateTime.parse(p['created_at'] as String),
-                            ) <
-                            const Duration(days: 1),
-                  )
-                  .length >=
-              3) {
-            throw StateError('You can post up to three plans per day.');
-          }
+          final pType =
+              (data['plan_type'] as String?) ??
+              (data['join_mode'] == 'approval' ? 'closed' : 'open');
+          final pElig =
+              (data['eligibility'] as String?) ??
+              (data['women_only'] == true ? 'women_only' : 'everyone');
           result = {'overlap_warning': hasOverlap(start, dur)};
           plans.add({
             ...data,
+            'plan_type': pType,
+            'join_mode': pType == 'closed' ? 'approval' : 'open',
+            'visibility': (data['visibility'] as String?) ?? 'public',
+            'eligibility': pElig,
+            'women_only': pElig == 'women_only',
+            'capacity_unlimited': unlimited,
+            'max_spots': spots,
             'duration_minutes': dur,
             'min_participants': minP,
             'id': _id(),
@@ -492,10 +489,27 @@ class DemoRepository implements PokamRepository {
           });
           // Simulate a new request in the preview so the host can exercise approvals.
           final created = plans.last;
-          if (data['join_mode'] == 'approval') {
+          if (pType == 'closed') {
             created['members'] = [
               {'user_id': 'demo-guest', 'name': 'Asha', 'status': 'requested'},
             ];
+          }
+        case 'complete_plan':
+          if (plan == null || !host) {
+            throw StateError('Only the host can complete this plan.');
+          }
+          plan['completed_at'] = DateTime.now().toUtc().toIso8601String();
+        case 'save_location':
+          final p = state['profile'] as Map?;
+          if (p != null) {
+            p['city'] = (data['city'] as String?)?.isNotEmpty == true
+                ? data['city']
+                : p['city'];
+            p['location_lat'] = data['lat'];
+            p['location_lng'] = data['lng'];
+            p['locality'] = data['locality'];
+            p['state'] = data['state'];
+            p['country'] = data['country'];
           }
         case 'edit_plan':
           if (plan == null || !host || !_upcoming(plan)) {
@@ -628,12 +642,14 @@ class DemoRepository implements PokamRepository {
           mine['status'] = 'withdrawn';
           plan['members'] = members;
         case 'join':
-          if (plan == null ||
-              !_upcoming(plan) ||
-              host ||
-              mine != null ||
+          final isUnl = plan?['capacity_unlimited'] == true;
+          final isFull =
+              !isUnl &&
+              plan != null &&
+              plan['max_spots'] != null &&
               members.where((m) => m['status'] == 'approved').length + 1 >=
-                  plan['max_spots']) {
+                  plan['max_spots'];
+          if (plan == null || !_upcoming(plan) || host || mine != null || isFull) {
             throw StateError('This plan can no longer be joined.');
           }
           if (plan['women_only'] == true && profile['gender'] != 'female') {

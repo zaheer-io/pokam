@@ -15,6 +15,7 @@ import 'core/ui.dart';
 import 'data/repository.dart';
 import 'features/account.dart';
 import 'features/discover.dart';
+import 'features/location_picker.dart';
 import 'features/moderation.dart';
 import 'features/notifications.dart';
 import 'features/plans.dart';
@@ -290,7 +291,7 @@ class _ShellState extends State<Shell> {
       ),
     );
     if (posted == true && mounted) {
-      setState(() => selected = 2);
+      setState(() => selected = 1);
       await refresh();
     }
   }
@@ -510,7 +511,6 @@ class _ShellState extends State<Shell> {
               await refresh();
             }),
           ),
-          const SizedBox.shrink(),
           RefreshIndicator(
             onRefresh: refresh,
             child: Content(
@@ -570,6 +570,16 @@ class _ShellState extends State<Shell> {
                   ),
               ],
             ),
+          ),
+          const SizedBox.shrink(),
+          NotificationsInbox(
+            repo: widget.repo,
+            openPlan: (pid) {
+              final target = rows(home['plans'])
+                  .where((p) => p['id'] == pid)
+                  .firstOrNull;
+              if (target != null) open(target);
+            },
           ),
           Content(
             children: [
@@ -715,6 +725,34 @@ class _ShellState extends State<Shell> {
                       ),
                     ],
                     ListTile(
+                      leading: const Icon(Icons.location_on_outlined),
+                      title: Text(
+                        tr(context, 'Update location', 'സ്ഥലം മാറ്റുക'),
+                      ),
+                      subtitle: Text((profile['city'] as String?) ?? ''),
+                      onTap: () async {
+                        final picked = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LocationPickerScreen(
+                              allowSkip: true,
+                              titleEn: 'Update your location',
+                              titleMl: 'നിങ്ങളുടെ സ്ഥലം മാറ്റുക',
+                            ),
+                          ),
+                        );
+                        if (picked != null && context.mounted) {
+                          await guard(context, () async {
+                            await widget.repo.run(
+                              'save_location',
+                              picked.toPayload(),
+                            );
+                            await refresh();
+                          });
+                        }
+                      },
+                    ),
+                    ListTile(
                       leading: const Icon(Icons.language_outlined),
                       onTap: widget.toggleLanguage,
                       title: Text(tr(context, 'Language', 'ഭാഷ')),
@@ -822,12 +860,12 @@ class _ShellState extends State<Shell> {
         backgroundColor: Colors.white,
         indicatorColor: lime,
         onDestinationSelected: (index) {
-          if (index == 1) {
+          if (index == 2) {
             create();
             return;
           }
           setState(() => selected = index);
-          if (index == 3) {
+          if (index == 4) {
             fetchAvatar();
             fetchModeration();
           }
@@ -839,15 +877,27 @@ class _ShellState extends State<Shell> {
             label: tr(context, 'Discover', 'കണ്ടെത്തുക'),
           ),
           NavigationDestination(
+            icon: const Icon(Icons.calendar_today_outlined),
+            selectedIcon: const Icon(Icons.calendar_today),
+            label: tr(context, 'My plans', 'എന്റെ പ്ലാനുകൾ'),
+          ),
+          NavigationDestination(
             icon: const Icon(Icons.add_circle_outline),
             label: tr(context, 'Create', 'ഉണ്ടാക്കുക'),
           ),
           NavigationDestination(
-            icon: const Icon(Icons.calendar_today_outlined),
-            label: tr(context, 'My plans', 'എന്റെ പ്ലാനുകൾ'),
+            icon: Badge(
+              isLabelVisible:
+                  ((home['unread_notifications'] as int?) ?? 0) > 0,
+              label: Text('${home['unread_notifications'] ?? 0}'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            selectedIcon: const Icon(Icons.notifications),
+            label: tr(context, 'Activity', 'അറിയിപ്പുകൾ'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline_rounded),
+            selectedIcon: const Icon(Icons.person_rounded),
             label: tr(context, 'Profile', 'പ്രൊഫൈൽ'),
           ),
         ],
