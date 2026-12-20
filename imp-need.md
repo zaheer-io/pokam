@@ -269,3 +269,30 @@ This file tracks **what has been implemented** in each phase and **what is neede
   ```
 - [ ] Rebuild & install Android app (`flutter build apk --release` or `flutter run`) and test a real notification workflow (join request → inbox → `notify` POST with `x-dispatch-secret`) on a physical Android device **before** enabling the production `pg_cron` schedule.
 - [ ] Delete the root copy of `pokam-8bb0b-firebase-adminsdk-fbsvc-d020c67dfd.json` once you no longer need it locally (it is already stored in Supabase secrets).
+
+---
+
+## Phase 12 — Fix FCM Device Registration (`device_tokens` = 0)
+
+### Root Cause
+In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by default on Android** unless `firebase_messaging_installation_id_enabled=true` is set in `AndroidManifest.xml`, so it threw and failed silently inside `catch (_) {}`. Even when enabled, it emits a **Firebase Installation ID (FID)** rather than the **FCM registration token** expected by `supabase/functions/notify/index.ts` (`messages:send` with `message.token`).
+
+### Fixes Applied
+- Updated `lib/core/push_service.dart`:
+  - Switched to `messaging.getToken()` and `messaging.onTokenRefresh` (with targeted `// ignore: deprecated_member_use` comment documenting why).
+  - Tracked `_registeredUserId` alongside `_registeredToken` so **account switching** on the same device re-registers cleanly.
+  - Added 1 delayed retry (3s) on transient RPC failure.
+  - Added masked `[PokamPush]` debug logs (init, permission, token suffix+length only — never full tokens or secrets, RPC results).
+  - Confirmed `pokam_private.device_tokens` / `register_device_token` RPC signature (`token`, `platform`) and `supabase/functions/notify/index.ts` FCM HTTP v1 dispatch (zero placeholder logic).
+
+### Verified
+- `flutter analyze` → **No issues found! (1.5s)**
+- `flutter test` → **20/20 tests passed**
+- `flutter build apk --release` → **Succeeded (`59.6MB`)**
+
+### Needed from your side
+- [ ] Install the newly built `build/app/outputs/flutter-apk/app-release.apk` (or run `flutter run`), sign in, grant notification permission, and re-run:
+  ```sql
+  SELECT count(*) AS registered_devices FROM pokam_private.device_tokens;
+  ```
+- [ ] Trigger a test notification (e.g., join request) and call `notify` with `x-dispatch-secret` to verify end-to-end delivery on your Android device before enabling `pg_cron`.
