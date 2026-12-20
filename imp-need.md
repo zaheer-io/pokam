@@ -380,3 +380,24 @@ In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by d
 ### Verified
 - `flutter analyze` → **No issues found!**
 - `flutter test` → **22/22 tests passed**
+
+---
+
+## UI Redesign Phase 6 — Release Build, Device Install & Final Verification
+
+### What was verified
+- `flutter analyze` → **No issues found! (1.1s)**
+- `flutter test` → **22/22 tests passed**
+- `flutter build apk --release` → **Built `build/app/outputs/flutter-apk/app-release.apk` (`59.7MB`, 40.4s)**
+- `flutter install --release -d 1426931599032802` → **Installed cleanly on `TECNO LJ8k` (Android 16 / API 36, 2.97s)**
+
+### Manual QA Checklist on `TECNO LJ8k`
+- [ ] Sign in, grant notification permission, and verify:
+  ```sql
+  SELECT count(*) AS registered_devices FROM pokam_private.device_tokens;
+  ```
+- [ ] Walk every Back arrow + Android hardware Back gesture (Discover → detail → chat, Activity → detail, Create 4-step wizard dirty exit, secondary tab root → Discover).
+- [ ] Check Discover first viewport, Filters sheet (`Reset` / `Show results`), and `"Approval required"` label.
+- [ ] Check **My plans** tabs (`All`, `Upcoming`, `Hosted`, `Pending`, `Invites`, `Past`) and **Profile** (single **Trusted contacts** list, non-truncated phone helper).
+- [ ] Trigger a test notification + `notify` Edge Function call before enabling `pg_cron`.
+- [ ] *(Optional)* Install JDK 21 and remove the `lintVital*` workaround in `android/build.gradle.kts` before Play Store upload.
