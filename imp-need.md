@@ -314,3 +314,20 @@ In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by d
 ### Verified
 - `flutter analyze` → **No issues found! (1.8s)**
 - `flutter test` → **21/21 tests passed**
+
+---
+
+## UI Redesign Phase 2 (P0/P1) — Compact Discover Viewport & Filter Sheet
+
+### What was done
+- **Discover first viewport (`lib/features/discover.dart`):**
+  - Moved the large `HeroBanner` artwork to the empty feed so the first plan card is immediately visible above the fold.
+  - Ordered controls cleanly: Search bar → single compact **`Free for 2 hours? [Set]`** row → category chips → `Nearby plans · Filters (N) · Map` → active filter summary (`Clear`) → plan cards.
+- **Filters bottom sheet (`lib/features/discover.dart`):** Area, Time, Distance, Free-only, and Women-only filters now live in a modal sheet with **Reset** and **Show results** (applied only on confirm).
+- **Clearer `PlanCard` labels (`lib/features/discover.dart`):** Replaced `"Closed Plan"` with **`"Approval required"`**, updated attendance copy (`2 of 4 joined`), and updated distance wording (`About 2.1 km`).
+- **Refresh indicator:** Set `displacement: 28` to prevent resting peek artifacts.
+- **Tests (`test/widget_test.dart`):** Updated Discover test to verify compact availability row, Filters bottom sheet, Reset / Show results, and `"Approval required"` label (21/21 passing).
+
+### Verified
+- `flutter analyze` → **No issues found!**
+- `flutter test` → **21/21 tests passed**

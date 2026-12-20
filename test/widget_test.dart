@@ -345,18 +345,21 @@ void main() {
     },
   );
 
-  testWidgets('Discover shows dynamic area picker and Free filter chip', (
+  testWidgets('Discover opens Filters sheet and shows Reset / Show results', (
     tester,
   ) async {
     final repo = DemoRepository(prefs);
     await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
     await tester.pumpAndSettle();
-    expect(find.text('Kakkanad'), findsWidgets);
-    expect(find.text('Free'), findsWidgets);
-    await tester.tap(find.text('Kakkanad').first);
+    expect(find.text('Free for 2 hours?'), findsOneWidget);
+    expect(find.text('Filters'), findsOneWidget);
+    await tester.tap(find.text('Filters'));
     await tester.pumpAndSettle();
-    expect(find.text('Edappally'), findsOneWidget);
-    expect(find.text('Fort Kochi'), findsOneWidget);
+    expect(find.text('Reset'), findsOneWidget);
+    expect(find.text('Show results'), findsOneWidget);
+    await tester.tap(find.text('Show results'));
+    await tester.pumpAndSettle();
+    expect(find.text('Approval required'), findsWidgets);
   });
 
   test('waitlist rejects non-full plan and running_late posts message', () async {

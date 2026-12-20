@@ -136,12 +136,144 @@ class _DiscoverState extends State<Discover> {
     final until = DateTime.tryParse(widget.home['free_until'] as String? ?? '');
     final free = until?.isAfter(now) ?? false;
 
+    final activeFilterCount =
+        (time.isNotEmpty ? 1 : 0) +
+        (radius != 5 ? 1 : 0) +
+        (freeOnly ? 1 : 0) +
+        (womenOnly ? 1 : 0) +
+        (selectedArea != 'kakkanad' ? 1 : 0);
+
+    Future<void> openFilters() async {
+      String draftArea = selectedArea;
+      String draftTime = time;
+      int draftRadius = radius;
+      bool draftFree = freeOnly;
+      bool draftWomen = womenOnly;
+      final applied = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (sheet, setSheet) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          tr(sheet, 'Filters', 'ഫിൽട്ടറുകൾ'),
+                          style: Theme.of(sheet).textTheme.titleLarge,
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setSheet(() {
+                          draftArea = 'kakkanad';
+                          draftTime = '';
+                          draftRadius = 5;
+                          draftFree = false;
+                          draftWomen = false;
+                        }),
+                        child: Text(tr(sheet, 'Reset', 'പുനഃസജ്ജമാക്കുക')),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: draftArea,
+                    decoration: InputDecoration(
+                      labelText: tr(sheet, 'Search area', 'പ്രദേശം'),
+                    ),
+                    items: [
+                      for (final entry in areaPresets.entries)
+                        DropdownMenuItem(
+                          value: entry.key,
+                          child: Text(tr(sheet, entry.value.en, entry.value.ml)),
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setSheet(() => draftArea = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    tr(sheet, 'When', 'എപ്പോൾ'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final key in const ['', 'now', 'today', 'tomorrow'])
+                        ChoiceChip(
+                          showCheckmark: false,
+                          selected: draftTime == key,
+                          label: Text(timeLabel(sheet, key)),
+                          onSelected: (_) => setSheet(() => draftTime = key),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    tr(sheet, 'Distance', 'ദൂരം'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final km in const [1, 3, 5, 10])
+                        ChoiceChip(
+                          showCheckmark: false,
+                          selected: draftRadius == km,
+                          label: Text('$km km'),
+                          onSelected: (_) => setSheet(() => draftRadius = km),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: draftFree,
+                    onChanged: (v) => setSheet(() => draftFree = v),
+                    title: Text(tr(sheet, 'Free only', 'സൗജന്യം മാത്രം')),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: draftWomen,
+                    onChanged: (v) => setSheet(() => draftWomen = v),
+                    title: Text(tr(sheet, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(sheet, true),
+                    child: Text(tr(sheet, 'Show results', 'ഫലങ്ങൾ കാണിക്കുക')),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (applied == true && mounted) {
+        setState(() {
+          selectedArea = draftArea;
+          time = draftTime;
+          radius = draftRadius;
+          freeOnly = draftFree;
+          womenOnly = draftWomen;
+        });
+      }
+    }
+
     return RefreshIndicator(
+      displacement: 28,
       onRefresh: widget.refresh,
       child: Content(
         children: [
-          const HeroBanner(),
-          const SizedBox(height: 16),
           TextField(
             controller: searchController,
             onChanged: (value) => setState(() => search = value),
@@ -159,9 +291,44 @@ class _DiscoverState extends State<Discover> {
                     ),
               hintText: tr(
                 context,
-                'Try “chaya” or “kalikkan”',
-                '“ചായ” അല്ലെങ്കിൽ “kalikkan” തിരയുക',
+                'Search plans or areas (e.g. chaya)',
+                'പ്ലാനുകൾ അല്ലെങ്കിൽ പ്രദേശങ്ങൾ തിരയുക',
               ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Single compact availability row so first plan appears above the fold.
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Row(
+              children: [
+                Icon(
+                  free ? Icons.bolt_rounded : Icons.bolt_outlined,
+                  color: green,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    free
+                        ? '${tr(context, 'Free until', 'ലഭ്യമാണ്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(until!.toLocal()))}'
+                        : tr(context, 'Free for 2 hours?', '2 മണിക്കൂർ ഒഴിവുണ്ടോ?'),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: widget.openSmartAvailability ??
+                      () => widget.availability(!free),
+                  child: Text(
+                    free
+                        ? tr(context, 'Manage', 'ക്രമീകരിക്കുക')
+                        : tr(context, 'Set', 'സെറ്റ് ചെയ്യുക'),
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 10),
@@ -180,7 +347,7 @@ class _DiscoverState extends State<Discover> {
                           : Icon(categories[key]!.$3, size: 16),
                       label: Text(
                         key.isEmpty
-                            ? tr(context, 'All plans', 'എല്ലാം')
+                            ? tr(context, 'All', 'എല്ലാം')
                             : categoryName(context, key),
                       ),
                       onSelected: (_) => setState(() => category = key),
@@ -189,19 +356,25 @@ class _DiscoverState extends State<Discover> {
               ],
             ),
           ),
-          const SizedBox(height: 17),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: Text(
-                  tr(context, 'Happening nearby', 'അടുത്തുള്ള പ്ലാനുകൾ'),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -.8,
-                  ),
+                  tr(context, 'Nearby plans', 'അടുത്തുള്ള പ്ലാനുകൾ'),
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
+              OutlinedButton.icon(
+                onPressed: openFilters,
+                icon: const Icon(Icons.tune_rounded, size: 16),
+                label: Text(
+                  activeFilterCount > 0
+                      ? '${tr(context, 'Filters', 'ഫിൽട്ടർ')} ($activeFilterCount)'
+                      : tr(context, 'Filters', 'ഫിൽട്ടർ'),
+                ),
+              ),
+              const SizedBox(width: 6),
               IconButton.filledTonal(
                 tooltip: map
                     ? tr(context, 'List view', 'ലിസ്റ്റ്')
@@ -213,68 +386,42 @@ class _DiscoverState extends State<Discover> {
               ),
             ],
           ),
-          Wrap(
-            spacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          const SizedBox(height: 4),
+          Row(
             children: [
-              PopupMenuButton<String>(
-                initialValue: selectedArea,
-                onSelected: (value) => setState(() => selectedArea = value),
-                itemBuilder: (context) => [
-                  for (final entry in areaPresets.entries)
-                    PopupMenuItem(
-                      value: entry.key,
-                      child: Text(tr(context, entry.value.en, entry.value.ml)),
-                    ),
-                ],
-                child: _filter(
-                  Icons.location_on_outlined,
-                  tr(context, center.en, center.ml),
+              Expanded(
+                child: Text(
+                  '${timeLabel(context, time)} · $radius km ${tr(context, 'from', 'നിന്ന്')} ${tr(context, center.en, center.ml)}'
+                  '${freeOnly ? ' · ${tr(context, 'Free', 'സൗജന്യം')}' : ''}'
+                  '${womenOnly ? ' · ${tr(context, 'Women only', 'സ്ത്രീകൾക്ക്')}' : ''}',
+                  style: const TextStyle(fontSize: 13, color: muted),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              PopupMenuButton<String>(
-                initialValue: time,
-                onSelected: (value) => setState(() => time = value),
-                itemBuilder: (context) => [
-                  for (final key in ['', 'now', 'today', 'tomorrow'])
-                    PopupMenuItem(
-                      value: key,
-                      child: Text(timeLabel(context, key)),
-                    ),
-                ],
-                child: _filter(
-                  Icons.schedule_outlined,
-                  timeLabel(context, time),
+              if (activeFilterCount > 0 || category.isNotEmpty || search.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() {
+                    selectedArea = 'kakkanad';
+                    category = '';
+                    time = '';
+                    radius = 5;
+                    freeOnly = false;
+                    womenOnly = false;
+                    search = '';
+                    searchController.clear();
+                  }),
+                  child: Text(tr(context, 'Clear', 'മായ്ക്കുക')),
                 ),
-              ),
-              PopupMenuButton<int>(
-                initialValue: radius,
-                onSelected: (value) => setState(() => radius = value),
-                itemBuilder: (context) => [
-                  for (final km in [1, 3, 5, 10])
-                    PopupMenuItem(value: km, child: Text('$km km')),
-                ],
-                child: _filter(Icons.near_me_outlined, '$radius km'),
-              ),
-              FilterChip(
-                selected: freeOnly,
-                label: Text(tr(context, 'Free', 'സൗജന്യം')),
-                onSelected: (v) => setState(() => freeOnly = v),
-              ),
-              FilterChip(
-                selected: womenOnly,
-                label: Text(tr(context, 'Women only', 'സ്ത്രീകൾക്ക്')),
-                onSelected: (v) => setState(() => womenOnly = v),
-              ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           if (map) ...[
             AreaMap(plans: plans, open: widget.open),
             const SizedBox(height: 4),
             const Text(
               '© OpenStreetMap contributors · Approximate pins only',
-              style: TextStyle(fontSize: 10, color: muted),
+              style: TextStyle(fontSize: 11, color: muted),
             ),
           ],
           if (!map)
@@ -290,6 +437,8 @@ class _DiscoverState extends State<Discover> {
               ),
           if (plans.isEmpty) ...[
             const SizedBox(height: 8),
+            const HeroBanner(),
+            const SizedBox(height: 12),
             Panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,66 +474,10 @@ class _DiscoverState extends State<Discover> {
               ),
             ),
           ],
-          const SizedBox(height: 8),
-          Panel(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Column(
-              children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.bolt_outlined, color: green),
-                  title: Text(
-                    tr(
-                      context,
-                      'I’m free for 2 hours',
-                      'രണ്ട് മണിക്കൂർ ഒഴിവുണ്ട്',
-                    ),
-                  ),
-                  subtitle: free
-                      ? Text(
-                          '${tr(context, 'Available until', 'ലഭ്യമാണ്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(until!.toLocal()))}',
-                        )
-                      : null,
-                  value: free,
-                  onChanged: widget.availability,
-                ),
-                if (widget.openSmartAvailability != null)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: widget.openSmartAvailability,
-                      icon: const Icon(Icons.tune_rounded, size: 16),
-                      label: Text(
-                        tr(
-                          context,
-                          'Customize & find matches',
-                          'ക്രമീകരിച്ച് മാച്ചുകൾ കാണുക',
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
         ],
       ),
     );
   }
-
-  Widget _filter(IconData icon, String label) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 9),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 17, color: muted),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: const TextStyle(color: muted, fontWeight: FontWeight.w600),
-        ),
-        const Icon(Icons.expand_more_rounded, size: 17, color: muted),
-      ],
-    ),
-  );
 }
 
 String timeLabel(BuildContext context, String key) => switch (key) {
@@ -462,10 +555,10 @@ class PlanCard extends StatelessWidget {
                         Text(
                           (plan['plan_type'] == 'closed' ||
                                   plan['join_mode'] == 'approval')
-                              ? tr(context, 'Closed Plan', 'ക്ലോസ്ഡ്')
-                              : tr(context, 'Open Plan', 'ഓപ്പൺ'),
+                              ? tr(context, 'Approval required', 'അംഗീകാരം വേണം')
+                              : tr(context, 'Open plan', 'ഓപ്പൺ'),
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: green,
                             fontWeight: FontWeight.w700,
                           ),
@@ -514,7 +607,7 @@ class PlanCard extends StatelessWidget {
                           Icons.group_outlined,
                           plan['capacity_unlimited'] == true
                               ? '${plan['joined']} ${tr(context, 'joined · Unlimited', 'ചേർന്നു · പരിധിയില്ല')}'
-                              : '${plan['joined']}/${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')}',
+                              : '${plan['joined']} ${tr(context, 'of', '/')} ${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')}',
                         ),
                         _meta(
                           Icons.payments_outlined,
@@ -522,7 +615,7 @@ class PlanCard extends StatelessWidget {
                         ),
                         _meta(
                           Icons.near_me_outlined,
-                          '~${km.toStringAsFixed(1)} km',
+                          '${tr(context, 'About', 'ഏകദേശം')} ${km.toStringAsFixed(1)} km',
                         ),
                         if (plan['score'] != null)
                           _meta(
