@@ -15,6 +15,7 @@ import 'core/ui.dart';
 import 'data/repository.dart';
 import 'features/account.dart';
 import 'features/availability.dart';
+import 'features/connections.dart';
 import 'features/discover.dart';
 import 'features/location_picker.dart';
 import 'features/moderation.dart';
@@ -712,6 +713,26 @@ class _ShellState extends State<Shell> {
                         ),
                       ),
                     ),
+                    if (home['connections_enabled'] == true)
+                      ListTile(
+                        leading: const Icon(Icons.group_outlined),
+                        title: Text(
+                          tr(context, 'Mutual connections', 'പരിചയക്കാർ'),
+                        ),
+                        subtitle: Text(
+                          '${home['connection_count'] ?? 0}',
+                        ),
+                        onTap: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ConnectionsScreen(repo: widget.repo),
+                            ),
+                          );
+                          await refresh();
+                        },
+                      ),
                     if (home['safety_v2'] == true) ...[
                       ListTile(
                         leading: const Icon(Icons.shield_outlined),

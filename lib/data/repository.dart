@@ -340,6 +340,8 @@ class DemoRepository implements PokamRepository {
         'flexible_plans': true,
         'smart_availability_enabled': true,
         'checkin_enabled': true,
+        'connections_enabled': true,
+        'connection_count': rows(state['connections']).length,
         'availability': state['availability'],
         'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
@@ -1029,6 +1031,17 @@ class DemoRepository implements PokamRepository {
             'status': 'pending',
           });
           state['disputes'] = disputes;
+        case 'submit_feedback':
+          final feedbacks = rows(state['feedbacks']);
+          feedbacks.add({...data, 'user_id': userId});
+          state['feedbacks'] = feedbacks;
+          result = {'new_matches': 0};
+        case 'connections':
+          return {'connections': rows(state['connections'])};
+        case 'remove_connection':
+          final conns = rows(state['connections'])
+            ..removeWhere((c) => c['user_id'] == data['user_id']);
+          state['connections'] = conns;
         default:
           throw StateError('Unknown action: $action');
       }

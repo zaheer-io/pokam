@@ -216,3 +216,21 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [x] Applied `20261220000900_smart_availability_matching.sql` to Supabase.
 - [ ] Apply `20261220001000_checkin_and_sharing.sql` to Supabase.
 - [ ] Optional: configure owner domain for Android App Links / iOS Universal Links and pass `--dart-define=POKAM_SHARE_BASE_URL=https://yourdomain.com/plan`.
+
+---
+
+## Phase 10 (P2) — Post-Meetup Feedback, Mutual Connections & Recurring Templates
+
+### What was done
+- **Migration:** `supabase/migrations/20261220001100_feedback_and_connections.sql`
+  - Added RLS-protected `pokam_private.plan_feedback`, `pokam_private.meet_again_choices` (unilateral picks never exposed), and `pokam_private.connections` (created **only** on mutual agreement).
+  - Added RPC actions: `submit_feedback`, `connections`, `remove_connection`, plus `connections_enabled: true` and `connection_count` in `home`.
+- **Flutter UI & Demo:**
+  - Added `lib/features/connections.dart` (`ConnectionsScreen`, `showFeedbackSheet`).
+  - Wired **Mutual connections** in Profile (`lib/main.dart`), **Feedback & meet again** and **Repeat similar plan** in `PlanDetail` (`lib/features/plans.dart`), and demo handlers in `lib/data/repository.dart`.
+- **Tests:** Added `supabase/tests/feedback_and_connections.sql` and Flutter test (20/20 passing).
+
+### Needed from your side
+- [x] Applied `20261220001000_checkin_and_sharing.sql` to Supabase.
+- [ ] Apply `supabase/migrations/20261220001100_feedback_and_connections.sql` to Supabase.
+- [ ] Review all Malayalam copy across new screens with a fluent speaker before public launch.

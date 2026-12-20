@@ -428,4 +428,17 @@ void main() {
       'note': 'Was present at entrance',
     });
   });
+
+  test('submit_feedback and connections work in demo mode', () async {
+    final repo = DemoRepository(prefs);
+    final res = await repo.run('submit_feedback', {
+      'plan_id': 'chai',
+      'attended': true,
+      'felt_comfortable': true,
+      'meet_again_ids': ['demo-host'],
+    });
+    expect(res['new_matches'], 0);
+    final conns = await repo.run('connections');
+    expect(rows(conns['connections']), isEmpty);
+  });
 }

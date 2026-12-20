@@ -8,6 +8,7 @@ import '../core/area_map.dart';
 import '../core/ui.dart';
 import '../data/repository.dart';
 import 'discover.dart';
+import 'connections.dart';
 import 'location_picker.dart';
 import 'safety.dart';
 
@@ -1428,6 +1429,65 @@ class _PlanDetailState extends State<PlanDetail> {
                   label: Text(
                     tr(context, 'Check in with code', 'കോഡ് ഉപയോഗിച്ച് ചെക്ക്-ഇൻ'),
                   ),
+                ),
+              if (host)
+                OutlinedButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final fresh = <String, dynamic>{
+                            ...plan,
+                            'starts_at': DateTime.now()
+                                .add(const Duration(days: 1))
+                                .toUtc()
+                                .toIso8601String(),
+                          }..remove('id');
+                          final posted = await Navigator.push<bool>(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CreatePlan(
+                                repo: widget.repo,
+                                template: (plan['category'] as String?) ?? 'chai',
+                                existing: null,
+                              ),
+                            ),
+                          );
+                          fresh.clear();
+                          if (posted == true && mounted) {
+                            await reload();
+                          }
+                        },
+                  icon: const Icon(Icons.copy_outlined),
+                  label: Text(
+                    tr(context, 'Repeat similar plan', 'സമാനമായ പ്ലാൻ വീണ്ടും ഉണ്ടാക്കുക'),
+                  ),
+                ),
+              if (ended)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.reviews_outlined),
+                  label: Text(
+                    tr(context, 'Feedback & meet again', 'അഭിപ്രായവും വീണ്ടും കാണലും'),
+                  ),
+                  onPressed: () async {
+                    final fb = await showFeedbackSheet(
+                      context,
+                      people: [
+                        if (!host)
+                          {
+                            'user_id': plan['host_id'],
+                            'name': plan['host_name'],
+                          },
+                        ...members.where(
+                          (m) =>
+                              m['status'] == 'approved' &&
+                              m['user_id'] != widget.repo.userId,
+                        ),
+                      ],
+                    );
+                    if (fb != null && mounted) {
+                      await act('submit_feedback', fb);
+                    }
+                  },
                 ),
               if (ended)
                 OutlinedButton.icon(
