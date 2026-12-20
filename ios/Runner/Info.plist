@@ -4,6 +4,8 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Use your location to choose an area for nearby plans.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a Pokam profile photo.</string>
 	<key>CFBundleDevelopmentRegion</key>

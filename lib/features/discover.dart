@@ -3,37 +3,12 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/area_map.dart';
+import '../core/location_service.dart';
 import '../core/ui.dart';
 import '../data/repository.dart';
 
 DateTime starts(PokamData plan) =>
     DateTime.parse(plan['starts_at'] as String).toLocal();
-
-const areaPresets = <String, ({String en, String ml, double lat, double lng})>{
-  'kakkanad': (
-    en: 'Kakkanad',
-    ml: 'കാക്കനാട്',
-    lat: kakkanadLat,
-    lng: kakkanadLng,
-  ),
-  'edappally': (en: 'Edappally', ml: 'ഇടപ്പള്ളി', lat: 10.0261, lng: 76.3085),
-  'thrikkakara': (
-    en: 'Thrikkakara',
-    ml: 'തൃക്കാക്കര',
-    lat: 10.0320,
-    lng: 76.3270,
-  ),
-  'vazhakkala': (en: 'Vazhakkala', ml: 'വാഴക്കാല', lat: 10.0085, lng: 76.3280),
-  'kaloor': (en: 'Kaloor', ml: 'കലൂർ', lat: 9.9946, lng: 76.2921),
-  'marine_drive': (
-    en: 'Marine Drive',
-    ml: 'മറൈൻ ഡ്രൈവ്',
-    lat: 9.9816,
-    lng: 76.2756,
-  ),
-  'fort_kochi': (en: 'Fort Kochi', ml: 'ഫോർട്ട് കൊച്ചി', lat: 9.9658, lng: 76.2421),
-  'aluva': (en: 'Aluva', ml: 'ആലുവ', lat: 10.1004, lng: 76.3570),
-};
 
 String costLabel(BuildContext context, String? key) => switch (key) {
   'under_100' => tr(context, 'Under ₹100', '₹100-ൽ താഴെ'),
@@ -44,8 +19,8 @@ String costLabel(BuildContext context, String? key) => switch (key) {
 
 double distance(
   PokamData plan, {
-  double fromLat = kakkanadLat,
-  double fromLng = kakkanadLng,
+  required double fromLat,
+  required double fromLng,
 }) {
   final lat = (plan['lat'] as num).toDouble();
   final lng = (plan['lng'] as num).toDouble();
@@ -66,6 +41,7 @@ class Discover extends StatefulWidget {
     required this.create,
     required this.availability,
     required this.refresh,
+    required this.chooseLocation,
     this.openSmartAvailability,
   });
   final PokamData home;
@@ -74,13 +50,14 @@ class Discover extends StatefulWidget {
   final ValueChanged<bool> availability;
   final Future<void> Function() refresh;
   final VoidCallback? openSmartAvailability;
+  final VoidCallback chooseLocation;
 
   @override
   State<Discover> createState() => _DiscoverState();
 }
 
 class _DiscoverState extends State<Discover> {
-  String search = '', category = '', time = '', selectedArea = 'kakkanad';
+  String search = '', category = '', time = '';
   int radius = 5;
   bool map = false, freeOnly = false, womenOnly = false;
   final searchController = TextEditingController();
@@ -94,7 +71,7 @@ class _DiscoverState extends State<Discover> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final center = areaPresets[selectedArea] ?? areaPresets['kakkanad']!;
+    final center = LocationResult.fromPayload(widget.home['user_location']);
     final plans = rows(widget.home['plans']).where((plan) {
       final date = starts(plan);
       final key = plan['category'] as String;
@@ -125,14 +102,35 @@ class _DiscoverState extends State<Discover> {
       final text =
           '${plan['title']} ${plan['area_name']} ${plan['description'] ?? ''} ${categories[key]!.$5}'
               .toLowerCase();
-      return distance(plan, fromLat: center.lat, fromLng: center.lng) <=
-              radius &&
+      return center != null &&
+          distance(plan, fromLat: center.lat, fromLng: center.lng) <= radius &&
           search
               .trim()
               .toLowerCase()
               .split(RegExp(r'\s+'))
               .every(text.contains);
     }).toList()..sort((a, b) => starts(a).compareTo(starts(b)));
+    final widerPlans = center == null || plans.isNotEmpty
+        ? const <PokamData>[]
+        : (rows(widget.home['plans']).where((plan) {
+            final date = starts(plan);
+            final key = plan['category'] as String;
+            final isUnlimited = plan['capacity_unlimited'] == true;
+            final isFull =
+                !isUnlimited &&
+                plan['max_spots'] != null &&
+                plan['joined'] >= plan['max_spots'];
+            return date.isAfter(now) &&
+                !isFull &&
+                (category.isEmpty || category == key) &&
+                (!freeOnly || (plan['estimated_cost'] ?? 'free') == 'free') &&
+                (!womenOnly || plan['women_only'] == true) &&
+                distance(plan, fromLat: center.lat, fromLng: center.lng) >
+                    radius;
+          }).toList()..sort(
+            (a, b) => distance(a, fromLat: center.lat, fromLng: center.lng)
+                .compareTo(distance(b, fromLat: center.lat, fromLng: center.lng)),
+          ));
     final until = DateTime.tryParse(widget.home['free_until'] as String? ?? '');
     final free = until?.isAfter(now) ?? false;
 
@@ -140,11 +138,9 @@ class _DiscoverState extends State<Discover> {
         (time.isNotEmpty ? 1 : 0) +
         (radius != 5 ? 1 : 0) +
         (freeOnly ? 1 : 0) +
-        (womenOnly ? 1 : 0) +
-        (selectedArea != 'kakkanad' ? 1 : 0);
+        (womenOnly ? 1 : 0);
 
     Future<void> openFilters() async {
-      String draftArea = selectedArea;
       String draftTime = time;
       int draftRadius = radius;
       bool draftFree = freeOnly;
@@ -171,7 +167,6 @@ class _DiscoverState extends State<Discover> {
                       ),
                       TextButton(
                         onPressed: () => setSheet(() {
-                          draftArea = 'kakkanad';
                           draftTime = '';
                           draftRadius = 5;
                           draftFree = false;
@@ -182,22 +177,6 @@ class _DiscoverState extends State<Discover> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: draftArea,
-                    decoration: InputDecoration(
-                      labelText: tr(sheet, 'Search area', 'പ്രദേശം'),
-                    ),
-                    items: [
-                      for (final entry in areaPresets.entries)
-                        DropdownMenuItem(
-                          value: entry.key,
-                          child: Text(tr(sheet, entry.value.en, entry.value.ml)),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setSheet(() => draftArea = v);
-                    },
-                  ),
                   const SizedBox(height: 12),
                   Text(
                     tr(sheet, 'When', 'എപ്പോൾ'),
@@ -208,11 +187,10 @@ class _DiscoverState extends State<Discover> {
                     spacing: 8,
                     children: [
                       for (final key in const ['', 'now', 'today', 'tomorrow'])
-                        ChoiceChip(
-                          showCheckmark: false,
+                        PokamChip(
                           selected: draftTime == key,
-                          label: Text(timeLabel(sheet, key)),
-                          onSelected: (_) => setSheet(() => draftTime = key),
+                          label: timeLabel(sheet, key),
+                          onSelected: () => setSheet(() => draftTime = key),
                         ),
                     ],
                   ),
@@ -226,11 +204,10 @@ class _DiscoverState extends State<Discover> {
                     spacing: 8,
                     children: [
                       for (final km in const [1, 3, 5, 10])
-                        ChoiceChip(
-                          showCheckmark: false,
+                        PokamChip(
                           selected: draftRadius == km,
-                          label: Text('$km km'),
-                          onSelected: (_) => setSheet(() => draftRadius = km),
+                          label: '$km km',
+                          onSelected: () => setSheet(() => draftRadius = km),
                         ),
                     ],
                   ),
@@ -260,7 +237,6 @@ class _DiscoverState extends State<Discover> {
       );
       if (applied == true && mounted) {
         setState(() {
-          selectedArea = draftArea;
           time = draftTime;
           radius = draftRadius;
           freeOnly = draftFree;
@@ -274,6 +250,95 @@ class _DiscoverState extends State<Discover> {
       onRefresh: widget.refresh,
       child: Content(
         children: [
+          PhotoBanner(
+            title: tr(context, 'Free now? Pokam.', 'ഒഴിവുണ്ടോ? പോകാം.'),
+            subtitle: free
+                ? '${tr(context, 'Free until', 'ലഭ്യമാണ്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(until!.toLocal()))}'
+                : tr(
+                    context,
+                    'Make a plan nearby.',
+                    'അടുത്തൊരു പ്ലാൻ കണ്ടെത്തൂ.',
+                  ),
+            action: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: lime,
+                foregroundColor: ink,
+                minimumSize: const Size(48, 46),
+                shape: const StadiumBorder(),
+              ),
+              onPressed:
+                  widget.openSmartAvailability ??
+                  () => widget.availability(!free),
+              icon: const Icon(Icons.bolt_rounded, size: 19),
+              label: Text(
+                free
+                    ? tr(context, 'Manage availability', 'ലഭ്യത ക്രമീകരിക്കുക')
+                    : tr(context, 'I’m free now', 'ഞാൻ ഇപ്പോൾ ഒഴിവാണ്'),
+              ),
+            ),
+          ),
+          if (free && until != null) ...[
+            const SizedBox(height: 10),
+            Builder(
+              builder: (ctx) {
+                final left = until.difference(now);
+                final hrs = left.inHours;
+                final mins = left.inMinutes.remainder(60);
+                final remaining = hrs > 0 ? '${hrs}h ${mins}m' : '${mins}m';
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap:
+                      widget.openSmartAvailability ??
+                      () => widget.availability(false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: green,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: lime,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            tr(
+                              ctx,
+                              'You’re live for $remaining · View matching plans',
+                              '$remaining കൂടി സജീവം · യോജിക്കുന്ന പ്ലാനുകൾ കാണുക',
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: lime,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+          const SizedBox(height: 14),
           TextField(
             controller: searchController,
             onChanged: (value) => setState(() => search = value),
@@ -297,41 +362,6 @@ class _DiscoverState extends State<Discover> {
             ),
           ),
           const SizedBox(height: 10),
-          // Single compact availability row so first plan appears above the fold.
-          Panel(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Row(
-              children: [
-                Icon(
-                  free ? Icons.bolt_rounded : Icons.bolt_outlined,
-                  color: green,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    free
-                        ? '${tr(context, 'Free until', 'ലഭ്യമാണ്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(until!.toLocal()))}'
-                        : tr(context, 'Free for 2 hours?', '2 മണിക്കൂർ ഒഴിവുണ്ടോ?'),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: widget.openSmartAvailability ??
-                      () => widget.availability(!free),
-                  child: Text(
-                    free
-                        ? tr(context, 'Manage', 'ക്രമീകരിക്കുക')
-                        : tr(context, 'Set', 'സെറ്റ് ചെയ്യുക'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -339,30 +369,25 @@ class _DiscoverState extends State<Discover> {
                 for (final key in ['', ...categories.keys])
                   Padding(
                     padding: const EdgeInsets.only(right: 7),
-                    child: ChoiceChip(
-                      showCheckmark: false,
+                    child: PokamChip(
                       selected: category == key,
-                      avatar: key.isEmpty
-                          ? null
-                          : Icon(categories[key]!.$3, size: 16),
-                      label: Text(
-                        key.isEmpty
-                            ? tr(context, 'All', 'എല്ലാം')
-                            : categoryName(context, key),
-                      ),
-                      onSelected: (_) => setState(() => category = key),
+                      icon: key.isEmpty ? null : categories[key]!.$3,
+                      label: key.isEmpty
+                          ? tr(context, 'All', 'എല്ലാം')
+                          : categoryName(context, key),
+                      onSelected: () => setState(() => category = key),
                     ),
                   ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
                 child: Text(
                   tr(context, 'Nearby plans', 'അടുത്തുള്ള പ്ലാനുകൾ'),
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
               OutlinedButton.icon(
@@ -391,7 +416,7 @@ class _DiscoverState extends State<Discover> {
             children: [
               Expanded(
                 child: Text(
-                  '${timeLabel(context, time)} · $radius km ${tr(context, 'from', 'നിന്ന്')} ${tr(context, center.en, center.ml)}'
+                  '${timeLabel(context, time)} · $radius km ${tr(context, 'from', 'നിന്ന്')} ${center?.displayName ?? tr(context, 'selected area', 'തിരഞ്ഞെടുത്ത പ്രദേശം')}'
                   '${freeOnly ? ' · ${tr(context, 'Free', 'സൗജന്യം')}' : ''}'
                   '${womenOnly ? ' · ${tr(context, 'Women only', 'സ്ത്രീകൾക്ക്')}' : ''}',
                   style: const TextStyle(fontSize: 13, color: muted),
@@ -399,10 +424,11 @@ class _DiscoverState extends State<Discover> {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (activeFilterCount > 0 || category.isNotEmpty || search.isNotEmpty)
+              if (activeFilterCount > 0 ||
+                  category.isNotEmpty ||
+                  search.isNotEmpty)
                 TextButton(
                   onPressed: () => setState(() {
-                    selectedArea = 'kakkanad';
                     category = '';
                     time = '';
                     radius = 5;
@@ -416,15 +442,19 @@ class _DiscoverState extends State<Discover> {
             ],
           ),
           const SizedBox(height: 8),
-          if (map) ...[
-            AreaMap(plans: plans, open: widget.open),
+          if (map && center != null) ...[
+            AreaMap(
+              plans: plans,
+              open: widget.open,
+              center: (lat: center.lat, lng: center.lng),
+            ),
             const SizedBox(height: 4),
             const Text(
               '© OpenStreetMap contributors · Approximate pins only',
               style: TextStyle(fontSize: 11, color: muted),
             ),
           ],
-          if (!map)
+          if (!map && center != null)
             for (final plan in plans)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -435,15 +465,77 @@ class _DiscoverState extends State<Discover> {
                   tap: () => widget.open(plan),
                 ),
               ),
-          if (plans.isEmpty) ...[
+          if (center == null) ...[
+            ScreenIntro(
+              icon: Icons.location_searching,
+              title: tr(
+                context,
+                'Choose an area first',
+                'ആദ്യം പ്രദേശം തിരഞ്ഞെടുക്കുക',
+              ),
+              subtitle: tr(
+                context,
+                'Set your area to see nearby plans.',
+                'അടുത്തുള്ള പ്ലാനുകൾ കാണാൻ പ്രദേശം തിരഞ്ഞെടുക്കുക.',
+              ),
+            ),
             const SizedBox(height: 8),
-            const HeroBanner(),
-            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: widget.chooseLocation,
+              icon: const Icon(Icons.place_outlined),
+              label: Text(
+                tr(context, 'Set discovery area', 'പ്രദേശം തിരഞ്ഞെടുക്കുക'),
+              ),
+            ),
+          ] else if (plans.isEmpty) ...[
+            if (widerPlans.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Panel(
+                tone: mint,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.near_me_outlined, color: green, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        tr(
+                          context,
+                          'Happening slightly farther — ${widerPlans.length} open plans beyond $radius km.',
+                          '$radius km-ന് പുറത്ത് സമീപത്തുള്ള ${widerPlans.length} ഓപ്പൺ പ്ലാനുകൾ.',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final plan in widerPlans.take(6))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: PlanCard(
+                    plan: plan,
+                    fromLat: center.lat,
+                    fromLng: center.lng,
+                    tap: () => widget.open(plan),
+                  ),
+                ),
+            ],
+            const SizedBox(height: 8),
             Panel(
+              tone: lilac,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.explore_outlined, color: green, size: 30),
+                  const IconTile(Icons.explore_outlined, tone: Colors.white),
                   const SizedBox(height: 8),
                   Text(
                     tr(context, 'It’s quiet here', 'ഇവിടെ ഇപ്പോൾ പ്ലാനുകളില്ല'),
@@ -498,159 +590,329 @@ class PlanCard extends StatelessWidget {
     super.key,
     required this.plan,
     required this.tap,
-    this.fromLat = kakkanadLat,
-    this.fromLng = kakkanadLng,
+    this.fromLat,
+    this.fromLng,
   });
   final PokamData plan;
   final VoidCallback tap;
-  final double fromLat;
-  final double fromLng;
+  final double? fromLat;
+  final double? fromLng;
+  @override
   @override
   Widget build(BuildContext context) {
     final key = plan['category'] as String;
     final cat = categories[key]!;
-    final km = distance(plan, fromLat: fromLat, fromLng: fromLng);
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
+    final start = starts(plan);
+    final diff = start.difference(DateTime.now());
+    final startingSoon = !diff.isNegative && diff.inMinutes <= 120;
+    final km = fromLat != null && fromLng != null
+        ? distance(plan, fromLat: fromLat!, fromLng: fromLng!)
+        : null;
+    final isUnlimited = plan['capacity_unlimited'] == true;
+    final joined = (plan['joined'] as int?) ?? 0;
+    final maxSpots = (plan['max_spots'] as int?) ?? 0;
+    final fillRatio = !isUnlimited && maxSpots > 0
+        ? (joined / maxSpots).clamp(0.0, 1.0)
+        : 0.0;
+    final hostName = (plan['host_name'] as String?) ?? '';
+    final hostFirst = hostName.trim().split(RegExp(r'\s+')).first;
+    final hostInitial = hostFirst.isEmpty ? 'P' : hostFirst[0].toUpperCase();
+    final status = plan['member_status'];
+    final approval =
+        plan['plan_type'] == 'closed' || plan['join_mode'] == 'approval';
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: line),
+        border: Border.all(color: line),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: tap,
-        child: Padding(
-          padding: const EdgeInsets.all(13),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 60,
-                height: 65,
-                decoration: BoxDecoration(
-                  color: cat.$4,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(cat.$3, size: 29, color: ink),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(18),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: tap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Top row: category pill on left, time badge + distance on right
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 3,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          categoryName(context, key).toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: 10,
-                            letterSpacing: .9,
-                            fontWeight: FontWeight.w900,
-                            color: green,
-                          ),
-                        ),
-                        Text(
-                          (plan['plan_type'] == 'closed' ||
-                                  plan['join_mode'] == 'approval')
-                              ? tr(context, 'Approval required', 'അംഗീകാരം വേണം')
-                              : tr(context, 'Open plan', 'ഓപ്പൺ'),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: green,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        if (plan['women_only'] == true ||
-                            plan['eligibility'] == 'women_only')
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cat.$4,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(cat.$3, size: 13, color: ink),
+                          const SizedBox(width: 4),
                           Text(
-                            tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം'),
+                            categoryName(context, key),
                             style: const TextStyle(
-                              fontSize: 10,
-                              color: Color(0xff65488b),
-                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: ink,
                             ),
                           ),
-                        if (plan['invited'] == true)
-                          Text(
-                            tr(context, 'Invited', 'ക്ഷണം ലഭിച്ചു'),
-                            style: const TextStyle(fontSize: 10, color: green),
-                          ),
-                        if (plan['member_status'] == 'requested')
-                          Text(
-                            tr(context, 'Pending', 'കാത്തിരിക്കുന്നു'),
-                            style: const TextStyle(fontSize: 10, color: muted),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      plan['title'] as String,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${plan['area_name']} · ${planTime(context, starts(plan))}',
-                      style: const TextStyle(fontSize: 12, color: muted),
-                    ),
-                    const SizedBox(height: 7),
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _meta(
-                          Icons.group_outlined,
-                          plan['capacity_unlimited'] == true
-                              ? '${plan['joined']} ${tr(context, 'joined · Unlimited', 'ചേർന്നു · പരിധിയില്ല')}'
-                              : '${plan['joined']} ${tr(context, 'of', '/')} ${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')}',
-                        ),
-                        _meta(
-                          Icons.payments_outlined,
-                          costLabel(context, plan['estimated_cost'] as String?),
-                        ),
-                        _meta(
-                          Icons.near_me_outlined,
-                          '${tr(context, 'About', 'ഏകദേശം')} ${km.toStringAsFixed(1)} km',
-                        ),
-                        if (plan['score'] != null)
-                          _meta(
-                            Icons.verified_outlined,
-                            '${plan['score']}% ${tr(context, 'show-up', 'ഹാജർ')}',
+                        if (startingSoon)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: green,
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              diff.inMinutes < 60
+                                  ? tr(
+                                      context,
+                                      'In ${diff.inMinutes.clamp(1, 59)}m',
+                                      '${diff.inMinutes.clamp(1, 59)} മി.',
+                                    )
+                                  : tr(
+                                      context,
+                                      'In ${diff.inHours}h',
+                                      '${diff.inHours} മണി.',
+                                    ),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: lime,
+                              ),
+                            ),
+                          )
+                        else
+                          Flexible(
+                            child: Text(
+                              planTime(context, start),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: muted,
+                              ),
+                            ),
                           ),
+                        if (km != null) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '· ${km.toStringAsFixed(1)} km',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: green,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],
                 ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 21),
-                child: Icon(Icons.chevron_right_rounded, color: muted),
-              ),
-            ],
+                const SizedBox(height: 10),
+                // Middle: bold title + short area
+                Text(
+                  plan['title'] as String,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: displayFont,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    height: 1.15,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.place_outlined, size: 14, color: muted),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        formatShortArea(plan['area_name'] as String? ?? ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: muted,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (approval ||
+                    status == 'requested' ||
+                    plan['invited'] == true ||
+                    plan['women_only'] == true ||
+                    plan['eligibility'] == 'women_only') ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      if (plan['invited'] == true)
+                        _tag(tr(context, 'Invited', 'ക്ഷണം ലഭിച്ചു'), lime)
+                      else if (status == 'requested')
+                        _tag(
+                          tr(context, 'Request pending', 'കാത്തിരിക്കുന്നു'),
+                          peach,
+                        )
+                      else if (approval)
+                        _tag(tr(context, 'Host approval', 'അംഗീകാരം വേണം'), mint),
+                      if (plan['women_only'] == true ||
+                          plan['eligibility'] == 'women_only')
+                        _tag(
+                          tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം'),
+                          lilac,
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                const Divider(height: 1, color: line),
+                const SizedBox(height: 9),
+                // Bottom row: host mini-badge on left, capacity + cost on right
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 12,
+                      backgroundColor: mint,
+                      child: Text(
+                        hostInitial,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: green,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        hostFirst.isEmpty
+                            ? tr(context, 'Host', 'ഹോസ്റ്റ്')
+                            : hostFirst,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: plan['score'] != null ? mint : lilac,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        plan['score'] != null
+                            ? '${plan['score']}%'
+                            : tr(context, 'New', 'പുതിയത്'),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: plan['score'] != null ? green : ink,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isUnlimited
+                                  ? '$joined ${tr(context, 'going', 'പേർ')}'
+                                  : '$joined/$maxSpots',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                color: ink,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              costLabel(
+                                context,
+                                plan['estimated_cost'] as String?,
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (!isUnlimited && maxSpots > 0) ...[
+                          const SizedBox(height: 3),
+                          SizedBox(
+                            width: 64,
+                            height: 3,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(99),
+                              child: LinearProgressIndicator(
+                                value: fillRatio,
+                                backgroundColor: line,
+                                color: fillRatio >= 0.8 ? danger : green,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _meta(IconData icon, String text) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 14, color: green),
-      const SizedBox(width: 4),
-      Text(
-        text,
-        style: const TextStyle(
-          fontSize: 11,
-          color: muted,
-          fontWeight: FontWeight.w600,
-        ),
+  Widget _tag(String label, Color tone) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: tone,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Text(
+        label,
+        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
       ),
-    ],
+    ),
   );
 }

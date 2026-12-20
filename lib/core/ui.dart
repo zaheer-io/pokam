@@ -1,15 +1,18 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const ink = Color(0xff172e26);
-const green = Color(0xff174b39);
-const cream = Color(0xfff7f7ef);
-const muted = Color(0xff52635b);
-const line = Color(0xffe2e6dd);
-const lime = Color(0xffddf09d);
+const ink = Color(0xff15251d);
+const green = Color(0xff153e2d);
+const cream = Color(0xfffaf9f2);
+const muted = Color(0xff536158);
+const line = Color(0xffe5e7dc);
+const lime = Color(0xffd9f77b);
+const lilac = Color(0xffebe5fa);
+const mint = Color(0xffe6f2e6);
+const peach = Color(0xffffe8d7);
+const photoAsset = 'assets/images/kochi-chai.webp';
+const displayFont = 'Red Hat Display';
 const danger = Color(0xffa72c2c);
 
 String tr(BuildContext context, String en, String ml) =>
@@ -74,6 +77,62 @@ const categories = {
   ),
 };
 
+String formatShortArea(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) return '';
+  final parts = trimmed
+      .split(',')
+      .map((p) => p.trim())
+      .where((p) => p.isNotEmpty)
+      .toList();
+  while (parts.length > 2) {
+    final last = parts.last.toLowerCase();
+    if (last == 'india' || last == 'kerala' || last == 'karnataka') {
+      parts.removeLast();
+    } else {
+      break;
+    }
+  }
+  return parts.length > 2 ? parts.take(2).join(', ') : parts.join(', ');
+}
+
+class PokamChip extends StatelessWidget {
+  const PokamChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onSelected;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) => ChoiceChip(
+    showCheckmark: false,
+    selected: selected,
+    avatar: icon == null ? null : Icon(icon, size: 16, color: ink),
+    label: Text(
+      label,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+        color: ink,
+      ),
+    ),
+    backgroundColor: Colors.white,
+    selectedColor: lime,
+    side: BorderSide(
+      color: selected ? green : line,
+      width: selected ? 1.5 : 1,
+    ),
+    onSelected: onSelected == null ? null : (_) => onSelected!(),
+  );
+}
+
 String categoryName(BuildContext context, String key) {
   final item = categories[key]!;
   return tr(context, item.$1, item.$2);
@@ -120,16 +179,48 @@ ThemeData pokamTheme() {
         fontWeight: FontWeight.w800,
       ),
     ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: cream,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: cream,
+      surfaceTintColor: Colors.transparent,
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: ink,
+      contentTextStyle: TextStyle(color: Colors.white),
+    ),
     textTheme: const TextTheme(
-      headlineMedium: TextStyle(
+      headlineLarge: TextStyle(
+        fontFamily: displayFont,
+        fontSize: 36,
+        height: 1.12,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
+      headlineSmall: TextStyle(
+        fontFamily: displayFont,
         fontSize: 24,
-        height: 30 / 24,
+        height: 1.23,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
+      headlineMedium: TextStyle(
+        fontFamily: displayFont,
+        fontSize: 29,
+        height: 1.16,
         fontWeight: FontWeight.w800,
         color: ink,
       ),
       titleLarge: TextStyle(
-        fontSize: 19,
-        height: 25 / 19,
+        fontFamily: displayFont,
+        fontSize: 21,
+        height: 1.26,
         fontWeight: FontWeight.w700,
         color: ink,
       ),
@@ -148,24 +239,28 @@ ThemeData pokamTheme() {
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: line),
       ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: green, width: 1.5),
+      ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: line),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        minimumSize: const Size(48, 52),
         textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         minimumSize: const Size(48, 48),
         side: const BorderSide(color: line),
       ),
@@ -248,6 +343,8 @@ class Content extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     controller: controller,
+    physics: const AlwaysScrollableScrollPhysics(),
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
     children: [
       Center(
@@ -268,16 +365,20 @@ class Panel extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
+    this.tone = Colors.white,
   });
   final Widget child;
   final EdgeInsets padding;
+  final Color tone;
   @override
   Widget build(BuildContext context) => Material(
-    color: Colors.white,
+    color: tone,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: line),
+      borderRadius: BorderRadius.circular(24),
+      side: tone == Colors.white
+          ? const BorderSide(color: line)
+          : BorderSide.none,
     ),
     child: Padding(padding: padding, child: child),
   );
@@ -299,118 +400,274 @@ class Brand extends StatelessWidget {
         child: const Icon(Icons.arrow_outward_rounded, size: 21, color: lime),
       ),
       const SizedBox(width: 9),
-      const Text(
-        'pokam',
-        style: TextStyle(
-          fontSize: 31,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -1.8,
+      const Flexible(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'pokam',
+            maxLines: 1,
+            style: TextStyle(
+              fontFamily: displayFont,
+              fontSize: 31,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -1.8,
+            ),
+          ),
         ),
       ),
     ],
   );
 }
 
-class HeroBanner extends StatelessWidget {
-  const HeroBanner({super.key});
+class PhotoBanner extends StatelessWidget {
+  const PhotoBanner({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.action,
+  });
+  final String title;
+  final String subtitle;
+  final Widget? action;
+
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(24),
-    child: ColoredBox(
-      color: green,
-      child: Stack(
-        children: [
-          const Positioned.fill(child: CustomPaint(painter: _Rings())),
-          Padding(
-            padding: const EdgeInsets.all(22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.bolt_rounded, color: lime, size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      tr(context, 'NEXT 48 HOURS', 'അടുത്ത 48 മണിക്കൂർ'),
-                      style: const TextStyle(
-                        color: lime,
-                        fontSize: 11,
-                        letterSpacing: 1.4,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  tr(context, 'Got a little\ntime?', 'കുറച്ച് സമയം\nഉണ്ടോ?'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 37,
-                    height: 1.02,
-                    letterSpacing: -1.8,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  tr(
-                    context,
-                    'Find a plan and head out.',
-                    'ഒരു പ്ലാൻ കണ്ടെത്തി പോകാം.',
-                  ),
-                  style: const TextStyle(
-                    color: Color(0xffeff5e7),
-                    fontSize: 14,
-                  ),
-                ),
-              ],
+    borderRadius: BorderRadius.circular(28),
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: Image.asset(
+            photoAsset,
+            fit: BoxFit.cover,
+            alignment: const Alignment(.6, -.2),
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const ColoredBox(color: green),
+          ),
+        ),
+        const Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0xf5132a1d),
+                  Color(0xd3132a1d),
+                  Color(0x33132a1d),
+                ],
+                stops: [0, .40, 1],
+              ),
             ),
           ),
-        ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: Theme.of(context).textTheme.headlineLarge!
+                    .copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (action != null) ...[const SizedBox(height: 16), action!],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class IconTile extends StatelessWidget {
+  const IconTile(
+    this.icon, {
+    super.key,
+    this.tone = lime,
+    this.size = 44,
+    this.color = ink,
+  });
+  final IconData icon;
+  final Color tone;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: tone,
+      borderRadius: BorderRadius.circular(size * .32),
+    ),
+    child: Icon(icon, size: size * .52, color: color),
+  );
+}
+
+class SkeletonBox extends StatefulWidget {
+  const SkeletonBox({
+    super.key,
+    this.width = double.infinity,
+    this.height = 16,
+    this.radius = 12,
+  });
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  State<SkeletonBox> createState() => _SkeletonBoxState();
+}
+
+class _SkeletonBoxState extends State<SkeletonBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 950),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween<double>(begin: 0.45, end: 0.95).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    ),
+    child: Container(
+      width: widget.width,
+      height: widget.height,
+      decoration: BoxDecoration(
+        color: line,
+        borderRadius: BorderRadius.circular(widget.radius),
       ),
     ),
   );
 }
 
-class _Rings extends CustomPainter {
-  const _Rings();
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width - 42, size.height * .45);
-    for (var radius = 24.0; radius < 150; radius += 20) {
-      canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..color = const Color(0x33cfe7a6)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-    }
-    for (var index = 0; index < 3; index++) {
-      final angle = index * 2.26 + .58;
-      final point =
-          center + Offset(math.cos(angle), math.sin(angle)) * (44 + index * 20);
-      canvas.drawCircle(point, index == 0 ? 7 : 4, Paint()..color = lime);
-    }
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-.22);
-    final pin = Path()
-      ..moveTo(0, 23)
-      ..cubicTo(-6, 12, -17, 4, -17, -6)
-      ..arcToPoint(const Offset(17, -6), radius: const Radius.circular(17))
-      ..cubicTo(17, 4, 6, 12, 0, 23)
-      ..close();
-    canvas.drawPath(pin, Paint()..color = lime);
-    canvas.drawCircle(const Offset(0, -6), 6, Paint()..color = green);
-    canvas.restore();
-  }
+class SkeletonList extends StatelessWidget {
+  const SkeletonList({super.key, this.count = 4, this.padding = 16});
+  final int count;
+  final double padding;
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.all(padding),
+    child: Column(
+      children: [
+        for (var i = 0; i < count; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Panel(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const SkeletonBox(width: 44, height: 44, radius: 14),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonBox(
+                          width: i.isEven ? 180 : 140,
+                          height: 14,
+                          radius: 8,
+                        ),
+                        const SizedBox(height: 8),
+                        const SkeletonBox(height: 11, radius: 6),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class SkeletonHome extends StatelessWidget {
+  const SkeletonHome({super.key});
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Row(
+          children: [
+            SkeletonBox(width: 96, height: 24, radius: 8),
+            Spacer(),
+            SkeletonBox(width: 108, height: 28, radius: 99),
+          ],
+        ),
+        const SizedBox(height: 16),
+        const SkeletonBox(height: 138, radius: 22),
+        const SizedBox(height: 14),
+        const SkeletonBox(height: 48, radius: 16),
+        const SizedBox(height: 12),
+        const Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            SkeletonBox(width: 68, height: 32, radius: 99),
+            SkeletonBox(width: 74, height: 32, radius: 99),
+            SkeletonBox(width: 66, height: 32, radius: 99),
+          ],
+        ),
+        const SizedBox(height: 18),
+        const SkeletonList(count: 3, padding: 0),
+      ],
+    ),
+  );
+}
+
+class ScreenIntro extends StatelessWidget {
+  const ScreenIntro({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.tone = lime,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color tone;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    tone: tone,
+    child: Row(
+      children: [
+        IconTile(icon, tone: Colors.white, size: 48),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.headlineSmall),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(subtitle!),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 Future<void> guard(BuildContext context, Future<void> Function() task) async {

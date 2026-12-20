@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/ui.dart';
 import '../data/repository.dart';
+import 'account.dart' show normalizePhone;
 
 class MyReportsScreen extends StatefulWidget {
   const MyReportsScreen({super.key, required this.repo});
@@ -84,17 +85,18 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       body: RefreshIndicator(
         onRefresh: load,
         child: loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SingleChildScrollView(child: SkeletonList(count: 4))
             : items.isEmpty
             ? Content(
                 children: [
-                  Panel(
-                    child: Text(
-                      tr(
-                        context,
-                        'You have not submitted any reports.',
-                        'നിങ്ങൾ ഇതുവരെ റിപ്പോർട്ടുകൾ സമർപ്പിച്ചിട്ടില്ല.',
-                      ),
+                  ScreenIntro(
+                    icon: Icons.shield_outlined,
+                    tone: mint,
+                    title: tr(context, 'No reports yet', 'റിപ്പോർട്ടുകളില്ല'),
+                    subtitle: tr(
+                      context,
+                      'Reports you submit will appear here.',
+                      'നിങ്ങളുടെ റിപ്പോർട്ടുകൾ ഇവിടെ കാണാം.',
                     ),
                   ),
                 ],
@@ -153,7 +155,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                           OutlinedButton(
                             onPressed: busy ? null : () => appeal(r),
                             child: Text(
-                              tr(context, 'Request re-review', 'വീണ്ടും പരിശോധിക്കുക'),
+                              tr(
+                                context,
+                                'Request re-review',
+                                'വീണ്ടും പരിശോധിക്കുക',
+                              ),
                             ),
                           ),
                         ],
@@ -176,10 +182,10 @@ class TrustedContactsScreen extends StatefulWidget {
 
 class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
   final nameCtrl = TextEditingController();
-  final phoneCtrl = TextEditingController(text: '+91');
+  final phoneCtrl = TextEditingController();
+  final form = GlobalKey<FormState>();
   List<PokamData> contacts = [];
-  bool loading = true;
-  bool busy = false;
+  bool loading = true, busy = false, failed = false, adding = false;
 
   @override
   void initState() {
@@ -195,134 +201,214 @@ class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
   }
 
   Future<void> load() async {
-    setState(() => loading = true);
+    setState(() {
+      loading = true;
+      failed = false;
+    });
     try {
       final res = await widget.repo.run('trusted_contacts');
-      if (!mounted) return;
-      setState(() {
-        contacts = rows(res['contacts']);
-        loading = false;
-      });
+      if (mounted) setState(() => contacts = rows(res['contacts']));
     } catch (_) {
+      if (mounted) setState(() => failed = true);
+    } finally {
       if (mounted) setState(() => loading = false);
     }
   }
 
   Future<void> add() async {
+    if (busy || form.currentState?.validate() != true) return;
+    FocusScope.of(context).unfocus();
     setState(() => busy = true);
     await guard(context, () async {
       await widget.repo.run('add_trusted_contact', {
         'name': nameCtrl.text.trim(),
-        'phone': phoneCtrl.text.trim(),
+        'phone': normalizePhone(phoneCtrl.text)!,
       });
+      if (!mounted) return;
       nameCtrl.clear();
-      phoneCtrl.text = '+91';
+      phoneCtrl.clear();
+      setState(() => adding = false);
       await load();
     });
     if (mounted) setState(() => busy = false);
   }
 
-  Future<void> remove(String id) async {
+  Future<void> remove(PokamData contact) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (sheet) => AlertDialog(
+        title: Text(tr(sheet, 'Remove this contact?', 'കോൺടാക്റ്റ് നീക്കണോ?')),
+        content: Text(contact['name'] as String),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(sheet, false),
+            child: Text(tr(sheet, 'Cancel', 'റദ്ദാക്കുക')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(sheet, true),
+            child: Text(tr(sheet, 'Remove', 'നീക്കുക')),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || accepted != true || busy) return;
     setState(() => busy = true);
     await guard(context, () async {
-      await widget.repo.run('delete_trusted_contact', {'contact_id': id});
-      await load();
+      await widget.repo.run('delete_trusted_contact', {
+        'contact_id': contact['id'],
+      });
+      if (mounted) await load();
     });
     if (mounted) setState(() => busy = false);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: SecondaryAppBar(
-        title: tr(context, 'Trusted contacts', 'വിശ്വസ്ത കോൺടാക്റ്റുകൾ'),
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : Content(
-              children: [
-                Text(
-                  tr(
-                    context,
-                    'Add up to 5 people you trust. Phone numbers stay private and are only used when you open an SMS draft.',
-                    'നിങ്ങൾ വിശ്വസിക്കുന്ന 5 പേരെ വരെ ചേർക്കാം. എസ്എംഎസ് ഡ്രാഫ്റ്റ് തുറക്കുമ്പോൾ മാത്രം ഉപയോഗിക്കും.',
+  Widget build(BuildContext context) => Scaffold(
+    appBar: SecondaryAppBar(
+      title: tr(context, 'Trusted contacts', 'വിശ്വസ്ത കോൺടാക്റ്റുകൾ'),
+    ),
+    body: RefreshIndicator(
+      onRefresh: load,
+      child: Content(
+        children: [
+          ScreenIntro(
+            icon: Icons.shield_outlined,
+            tone: peach,
+            title: tr(
+              context,
+              'Check in with someone you trust',
+              'വിശ്വസിക്കുന്ന ഒരാളെ വിവരമറിയിക്കുക',
+            ),
+            subtitle: tr(
+              context,
+              'On a confirmed plan, use Need help to open an SMS draft. You choose who receives it and send it yourself.',
+              'ചേർന്ന പ്ലാനിൽ സഹായം വേണോ എന്നത് ഉപയോഗിച്ച് എസ്എംഎസ് തയ്യാറാക്കാം. ആർക്കാണ് അയയ്ക്കേണ്ടതെന്ന് നിങ്ങൾ തീരുമാനിക്കും.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          Panel(
+            tone: mint,
+            child: Text(
+              tr(
+                context,
+                'Contacts are private. Pokam sends them no automatic messages or location updates.',
+                'കോൺടാക്റ്റുകൾ സ്വകാര്യമാണ്. പോകാം സ്വയം സന്ദേശങ്ങളോ ലൊക്കേഷൻ വിവരങ്ങളോ അയയ്ക്കില്ല.',
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (loading)
+            const SkeletonList(count: 3, padding: 0)
+          else if (failed) ...[
+            Text(
+              tr(
+                context,
+                'Could not load your contacts.',
+                'കോൺടാക്റ്റുകൾ ലോഡ് ചെയ്യാനായില്ല.',
+              ),
+            ),
+            TextButton(
+              onPressed: load,
+              child: Text(tr(context, 'Try again', 'വീണ്ടും ശ്രമിക്കുക')),
+            ),
+          ] else ...[
+            Text(
+              tr(
+                context,
+                'Saved contacts · ${contacts.length}/5',
+                'സൂക്ഷിച്ച കോൺടാക്റ്റുകൾ · ${contacts.length}/5',
+              ),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 6),
+            for (final contact in contacts) ...[
+              Panel(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const IconTile(Icons.person_outline, tone: lilac),
+                  title: Text(contact['name'] as String),
+                  subtitle: Text(contact['phone'] as String),
+                  trailing: IconButton(
+                    onPressed: busy ? null : () => remove(contact),
+                    tooltip: tr(
+                      context,
+                      'Remove contact',
+                      'കോൺടാക്റ്റ് നീക്കുക',
+                    ),
+                    icon: const Icon(Icons.delete_outline),
                   ),
                 ),
-                const SizedBox(height: 12),
-                for (final c in contacts) ...[
-                  Panel(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                (c['name'] as String?) ?? '',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text((c['phone'] as String?) ?? ''),
-                            ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (!adding && contacts.length < 5)
+              FilledButton.icon(
+                onPressed: busy ? null : () => setState(() => adding = true),
+                icon: const Icon(Icons.person_add_alt_outlined),
+                label: Text(tr(context, 'Add contact', 'കോൺടാക്റ്റ് ചേർക്കുക')),
+              ),
+            if (adding)
+              Panel(
+                child: Form(
+                  key: form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: nameCtrl,
+                        maxLength: 60,
+                        enabled: !busy,
+                        validator: (value) => (value?.trim().isEmpty ?? true)
+                            ? tr(context, 'Enter a name', 'പേര് നൽകുക')
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: tr(context, 'Name', 'പേര്'),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        enabled: !busy,
+                        validator: (value) =>
+                            normalizePhone(value ?? '') == null
+                            ? tr(
+                                context,
+                                'Enter a number with country code',
+                                'രാജ്യ കോഡോടുകൂടിയ നമ്പർ നൽകുക',
+                              )
+                            : null,
+                        decoration: InputDecoration(
+                          labelText: tr(context, 'Phone number', 'ഫോൺ നമ്പർ'),
+                          hintText: '+91 98765 43210',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: busy ? null : add,
+                        child: Text(
+                          tr(
+                            context,
+                            'Save contact',
+                            'കോൺടാക്റ്റ് സൂക്ഷിക്കുക',
                           ),
                         ),
-                        IconButton(
-                          tooltip: tr(context, 'Remove', 'നീക്കം ചെയ്യുക'),
-                          onPressed: busy
-                              ? null
-                              : () => remove(c['id'] as String),
-                          icon: const Icon(Icons.delete_outline),
-                        ),
-                      ],
-                    ),
+                      ),
+                      TextButton(
+                        onPressed: busy
+                            ? null
+                            : () => setState(() => adding = false),
+                        child: Text(tr(context, 'Cancel', 'റദ്ദാക്കുക')),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                ],
-                if (contacts.length < 5)
-                  Panel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: nameCtrl,
-                          maxLength: 60,
-                          decoration: InputDecoration(
-                            labelText: tr(context, 'Name', 'പേര്'),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: phoneCtrl,
-                          keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(
-                            labelText: tr(
-                              context,
-                              'Phone number',
-                              'ഫോൺ നമ്പർ',
-                            ),
-                            helperText: tr(
-                              context,
-                              'Include country code, e.g. +919876543210',
-                              'കൺട്രി കോഡ് ഉൾപ്പെടുത്തുക, ഉദാ: +919876543210',
-                            ),
-                            helperMaxLines: 2,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: busy ? null : add,
-                          child: Text(
-                            tr(context, 'Add contact', 'കോൺടാക്റ്റ് ചേർക്കുക'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-    );
-  }
+                ),
+              ),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 Future<void> showNeedHelpSheet(

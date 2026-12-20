@@ -1,6 +1,6 @@
 # Pokam
 
-Pokam is a Flutter app for small, spontaneous plans in Kakkanad, Kochi. The project documents are in [requirements](requirements/) and the [MVP plan](Pokam%20MVP%20Plan.pdf).
+Pokam is a Flutter app for small, spontaneous plans near an area you choose. The project documents are in [requirements](requirements/) and the [MVP plan](Pokam%20MVP%20Plan.pdf).
 
 ## Run Pokam
 
@@ -12,15 +12,18 @@ flutter run
 flutter test
 ```
 
-The default build connects to Supabase. A fresh installation opens the email sign-in and registration screen. To open the offline demo, run `flutter run --dart-define=POKAM_DEMO=true`. The following examples apply to that demo. Open the chai plan to test instant joining, or request to join the turf plan to test venue redaction. A plan you create with approvals enabled gets a simulated request so you can try the host controls. The demo saves changes on the device. Sign out from Profile to try email sign-in with `demo@example.com` and `PokamDemo123!`. For the full onboarding flow, use a fresh install with both `--dart-define=POKAM_DEMO=true` and `--dart-define=DEMO_ONBOARDING=true`.
+The default build connects to Supabase and opens an SMS-code flow on a fresh install. Returning users use the same verified number. First-time users complete consent and profile setup. Discover uses the saved area from GPS, place search, or a map pin. GPS is requested only after tapping **Use my current location**. A member can browse with a manually selected area.
+
+For the offline demo, run `flutter run --dart-define=POKAM_DEMO=true`. Add `--dart-define=DEMO_ONBOARDING=true` to preview signup. Enter a mobile number and code `123456` in demo mode. Demo state stays on the device.
+
 
 The Android debug build is produced by `flutter build apk --debug`. The web target is available for UI preview.
 
 ## Connect Supabase and Tigris
 
-The live backend uses Supabase Auth, PostgreSQL/PostGIS, Realtime, and a Supabase Edge Function for private avatars in Supabase Storage or Tigris. The SQL migration enforces venue redaction, join and hosting limits, moderation thresholds, and chat expiry. The Kakkanad feed uses a fixed discovery center with distance filters. The public map uses approximate pins and OpenStreetMap raster tiles.
+The live backend uses Supabase Auth, PostgreSQL/PostGIS, Realtime, and a Supabase Edge Function for private avatars in Supabase Storage or Tigris. The SQL migration enforces venue redaction, join and hosting limits, moderation thresholds, and chat expiry. Discover uses the member’s saved area with a 1–10 km filter. The public map uses approximate pins and OpenStreetMap raster tiles.
 
-1. Enable email sign-in in Supabase Auth. Add `com.pokam.pokam://auth` to the allowed redirect URLs for the mobile app. Configure SMTP to send password reset links and email confirmations when enabled.
+1. Enable the Supabase Phone provider and configure an SMS provider with phone verification on. Keep the default six-digit SMS template and configure delivery limits for the project. SMTP is for email and does not deliver SMS. Verify SMS delivery on a test phone before distributing the APK. [Supabase phone sign-in](https://supabase.com/docs/guides/auth/phone-login)
 2. Link the Supabase CLI and apply the migration.
 
    ```sh
@@ -64,7 +67,7 @@ The database migration and account Edge Function are deployed to the supplied Su
 flutter run --dart-define-from-file=config/supabase-dev.json
 ```
 
-Email and password sign-up uses the project’s existing auto-confirm setting. Sending password reset and confirmation emails to the public requires SMTP. The cleanup job is inactive and requires approval because it permanently deletes expired chat messages and invitations.
+Version 0.5.0 requires the staged `20261220001200_location_discovery.sql` migration to move hosted nearby queries to the selected area. A signed-in legacy email account can keep its profile by verifying a mobile number in **Profile → Settings → Mobile number**. Existing members who are signed out should first sign in using the previous email build, then update in place and link the number before signing out. Keep legacy email Auth available during this transition. The cleanup job is inactive and requires approval because it permanently deletes expired chat messages and invitations.
 
 This app targets the supplied AWS Ireland project (`eu-west-1`).
 
@@ -79,3 +82,13 @@ See the [feature and operations guide](POKAM.md) for screen behavior, media hand
 See the [implementation audit and rollout notes](POKAM.md#implementation-brief-audit-and-first-p0-increment) for version 0.3.0. The new lifecycle controls require the staged migration `20261219000100_eligibility_and_lifecycle.sql`. A live build pointed at the previous schema keeps the previous plan controls. No new provider key is required for this increment.
 
 Run `flutter analyze` and `flutter test`. On an isolated migrated staging database run `psql "$STAGING_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/eligibility_and_lifecycle.sql`. Test sign-in, birthday boundaries, withdrawal, host cancellation, refresh and access revocation with separate host and guest devices before approving a hosted rollout.
+
+## Location provider setup
+
+Place search uses Photon and OpenStreetMap data. The default public Photon endpoint is intended for occasional testing. For public rollout, configure your own compatible provider with `--dart-define=GEOCODING_API_URL=https://your-geocoder.example.com`. No geocoder credentials belong in Flutter source. Typed search text and coarse reverse-geocoding coordinates are sent to the geocoder. The client and server round personal discovery coordinates to two decimal places. Plan venue visibility remains controlled separately by the server. [Photon demo terms](https://github.com/komoot/photon#demo-server)
+
+Android requests foreground coarse and fine permissions, so users can choose approximate access. On iOS use the when-in-use permission. With SwiftPM build with `BYPASS_PERMISSION_LOCATION_ALWAYS=1`, or set that compiler flag for the geolocator Apple pod if using CocoaPods. Test precise, approximate, denied, permanently denied, and disabled-device GPS on hardware. [Geolocator platform setup](https://pub.dev/packages/geolocator)
+
+## Plan chat update (0.6.0)
+
+Deploy the new [chat migration](supabase/migrations/20261220001400_plan_chat_sharing.sql) in staging to enable approximate chat pins and protected meetup notes. Realtime uses the existing `pokam_chat_updates` publication and authenticated chat RPC. No new credentials are required. See the [feature and validation notes](POKAM.md#060-profile-meetup-privacy-and-plan-chat).

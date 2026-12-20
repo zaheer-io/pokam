@@ -45,7 +45,11 @@ class _ModerationState extends State<Moderation> {
                 controller: controller,
                 maxLength: 300,
                 decoration: InputDecoration(
-                  labelText: tr(ctx, 'Reason (optional)', 'കാരണം (നിർബന്ധമില്ല)'),
+                  labelText: tr(
+                    ctx,
+                    'Reason (optional)',
+                    'കാരണം (നിർബന്ധമില്ല)',
+                  ),
                 ),
               ),
               actions: [
@@ -92,6 +96,7 @@ class _ModerationState extends State<Moderation> {
           )
         else ...[
           Panel(
+            tone: peach,
             child: Text(
               '${queue['profiles']} ${tr(context, 'profiles', 'പ്രൊഫൈലുകൾ')} · '
               '${queue['plans_today']} ${tr(context, 'plans today', 'ഇന്നത്തെ പ്ലാനുകൾ')} · '
@@ -121,7 +126,9 @@ class _ModerationState extends State<Moderation> {
                     children: [
                       Expanded(
                         child: Text(
-                          (report['title'] ?? report['name'] ?? 'Message report')
+                          (report['title'] ??
+                                  report['name'] ??
+                                  'Message report')
                               as String,
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),

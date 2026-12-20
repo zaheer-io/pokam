@@ -48,23 +48,22 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: SecondaryAppBar(
-        title: tr(context, 'Connections', 'പരിചയക്കാർ'),
-      ),
+      appBar: SecondaryAppBar(title: tr(context, 'Connections', 'പരിചയക്കാർ')),
       body: RefreshIndicator(
         onRefresh: load,
         child: loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const SingleChildScrollView(child: SkeletonList(count: 4))
             : items.isEmpty
             ? Content(
                 children: [
-                  Panel(
-                    child: Text(
-                      tr(
-                        context,
-                        'Mutual connections appear here only when both of you choose "Meet again" after a shared plan.',
-                        'ഒരു പ്ലാനിന് ശേഷം ഇരുവരും "വീണ്ടും കാണാം" എന്ന് തിരഞ്ഞെടുത്താൽ മാത്രം ഇവിടെ കാണാം.',
-                      ),
+                  ScreenIntro(
+                    icon: Icons.people_outline,
+                    tone: lilac,
+                    title: tr(context, 'Meet again', 'വീണ്ടും കാണാം'),
+                    subtitle: tr(
+                      context,
+                      'A connection appears when you both choose to meet again after a plan.',
+                      'ഒരു പ്ലാനിന് ശേഷം ഇരുവരും വീണ്ടും കാണാൻ തിരഞ്ഞെടുത്താൽ പരിചയം ഇവിടെ കാണാം.',
                     ),
                   ),
                 ],
@@ -152,7 +151,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr(context, 'Post-meetup feedback', 'കൂടിക്കാഴ്ചയ്ക്ക് ശേഷമുള്ള അഭിപ്രായം'),
+              tr(
+                context,
+                'Post-meetup feedback',
+                'കൂടിക്കാഴ്ചയ്ക്ക് ശേഷമുള്ള അഭിപ്രായം',
+              ),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
@@ -160,7 +163,9 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
               contentPadding: EdgeInsets.zero,
               value: attended,
               onChanged: (v) => setState(() => attended = v),
-              title: Text(tr(context, 'Did you attend?', 'നിങ്ങൾ പങ്കെടുത്തോ?')),
+              title: Text(
+                tr(context, 'Did you attend?', 'നിങ്ങൾ പങ്കെടുത്തോ?'),
+              ),
             ),
             if (attended) ...[
               SwitchListTile(
@@ -168,7 +173,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                 value: matchedDescription,
                 onChanged: (v) => setState(() => matchedDescription = v),
                 title: Text(
-                  tr(context, 'Matched description?', 'വിവരണത്തിന് അനുസൃതമായിരുന്നോ?'),
+                  tr(
+                    context,
+                    'Matched description?',
+                    'വിവരണത്തിന് അനുസൃതമായിരുന്നോ?',
+                  ),
                 ),
               ),
               SwitchListTile(
@@ -176,7 +185,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                 value: feltComfortable,
                 onChanged: (v) => setState(() => feltComfortable = v),
                 title: Text(
-                  tr(context, 'Did you feel comfortable?', 'സുരക്ഷിതമായി തോന്നിയോ?'),
+                  tr(
+                    context,
+                    'Did you feel comfortable?',
+                    'സുരക്ഷിതമായി തോന്നിയോ?',
+                  ),
                 ),
               ),
               SwitchListTile(
@@ -184,7 +197,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                 value: wouldJoinAgain,
                 onChanged: (v) => setState(() => wouldJoinAgain = v),
                 title: Text(
-                  tr(context, 'Would join similar plan?', 'ഇതുപോലുള്ള പ്ലാനിൽ വീണ്ടും ചേരുമോ?'),
+                  tr(
+                    context,
+                    'Would join similar plan?',
+                    'ഇതുപോലുള്ള പ്ലാനിൽ വീണ്ടും ചേരുമോ?',
+                  ),
                 ),
               ),
               if (widget.people.isNotEmpty) ...[
@@ -224,7 +241,11 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
               value: hadSafetyIssue,
               onChanged: (v) => setState(() => hadSafetyIssue = v),
               title: Text(
-                tr(context, 'Was there a safety issue?', 'സുരക്ഷാ പ്രശ്നമുണ്ടായിരുന്നോ?'),
+                tr(
+                  context,
+                  'Was there a safety issue?',
+                  'സുരക്ഷാ പ്രശ്നമുണ്ടായിരുന്നോ?',
+                ),
               ),
             ),
             const SizedBox(height: 12),

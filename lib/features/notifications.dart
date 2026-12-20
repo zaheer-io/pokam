@@ -71,9 +71,8 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
       } catch (e) {
         if (mounted) {
           setState(() => item['read_at'] = prev);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.toString())),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.toString())));
         }
         return;
       }
@@ -86,7 +85,8 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
   }
 
   String dayGroup(BuildContext context, PokamData item) {
-    final created = DateTime.tryParse(item['created_at'] as String? ?? '')?.toLocal();
+    final created = DateTime.tryParse(item['created_at'] as String? ?? '')
+        ?.toLocal();
     if (created == null) return tr(context, 'Earlier', 'മുമ്പുള്ളവ');
     final now = DateTime.now();
     if (DateUtils.isSameDay(created, now)) return tr(context, 'Today', 'ഇന്ന്');
@@ -94,6 +94,24 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
       return tr(context, 'Yesterday', 'ഇന്നലെ');
     }
     return tr(context, 'Earlier', 'മുമ്പുള്ളവ');
+  }
+
+  String relativeTime(BuildContext context, PokamData item) {
+    final created = DateTime.tryParse(item['created_at'] as String? ?? '')
+        ?.toLocal();
+    if (created == null) return '';
+    final diff = DateTime.now().difference(created);
+    if (diff.inMinutes < 1) return tr(context, 'Just now', 'ഇപ്പോൾ');
+    if (diff.inMinutes < 60) {
+      return tr(context, '${diff.inMinutes}m ago', '${diff.inMinutes} മി.');
+    }
+    if (diff.inHours < 24) {
+      return tr(context, '${diff.inHours}h ago', '${diff.inHours} മണി.');
+    }
+    if (diff.inDays < 7) {
+      return tr(context, '${diff.inDays}d ago', '${diff.inDays} ദി.');
+    }
+    return '${created.day}/${created.month}';
   }
 
   IconData iconFor(String? eventType) => switch (eventType) {
@@ -117,12 +135,40 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
       appBar: widget.isRootTab
           ? AppBar(
               automaticallyImplyLeading: false,
-              title: Text(tr(context, 'Activity', 'അറിയിപ്പുകൾ')),
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(tr(context, 'Activity', 'അറിയിപ്പുകൾ')),
+                  if (unread > 0) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: green,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Text(
+                        '$unread',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: lime,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               actions: [
                 if (unread > 0)
                   TextButton(
                     onPressed: busy ? null : markAllRead,
-                    child: Text(tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു')),
+                    child: Text(
+                      tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു'),
+                    ),
                   ),
               ],
             )
@@ -132,35 +178,83 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
                 if (unread > 0)
                   TextButton(
                     onPressed: busy ? null : markAllRead,
-                    child: Text(tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു')),
+                    child: Text(
+                      tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു'),
+                    ),
                   ),
               ],
             ),
       body: RefreshIndicator(
         onRefresh: load,
         child: loading
-            ? const Center(child: CircularProgressIndicator())
+            ? ListView(
+                padding: EdgeInsets.zero,
+                children: const [SkeletonList(count: 5)],
+              )
             : error != null
             ? Content(
                 children: [
-                  Text(error!),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: load,
-                    child: Text(tr(context, 'Try again', 'വീണ്ടും ശ്രമിക്കുക')),
+                  Panel(
+                    child: Column(
+                      children: [
+                        const IconTile(
+                          Icons.cloud_off_rounded,
+                          tone: Color(0xFFFDECEC),
+                          color: danger,
+                          size: 48,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: load,
+                          child: Text(
+                            tr(context, 'Try again', 'വീണ്ടും ശ്രമിക്കുക'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               )
             : items.isEmpty
             ? Content(
                 children: [
+                  const SizedBox(height: 24),
                   Panel(
-                    child: Text(
-                      tr(
-                        context,
-                        'No notifications yet. Updates about your plans and requests will appear here.',
-                        'ഇതുവരെ അറിയിപ്പുകളില്ല. പ്ലാൻ അപ്ഡേറ്റുകൾ ഇവിടെ കാണാം.',
-                      ),
+                    child: Column(
+                      children: [
+                        const IconTile(
+                          Icons.notifications_none_rounded,
+                          tone: mint,
+                          color: green,
+                          size: 56,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          tr(
+                            context,
+                            'You’re caught up',
+                            'പുതിയ അറിയിപ്പുകളില്ല',
+                          ),
+                          style: const TextStyle(
+                            fontFamily: displayFont,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tr(
+                            context,
+                            'Join requests, invites, plan updates, and reminders will show up here.',
+                            'ക്ഷണങ്ങൾ, അഭ്യർത്ഥനകൾ, ഓർമ്മപ്പെടുത്തലുകൾ എന്നിവ ഇവിടെ കാണാം.',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: muted),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -175,20 +269,25 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
                       index == 0 ||
                       dayGroup(context, items[index - 1]) != group;
                   final isUnread = item['read_at'] == null;
+                  final hasPlan =
+                      item['plan_id'] != null && widget.openPlan != null;
+                  final timeLabel = relativeTime(context, item);
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (showHeader)
                         Padding(
                           padding: EdgeInsets.only(
-                            top: index == 0 ? 0 : 12,
-                            bottom: 6,
+                            top: index == 0 ? 0 : 14,
+                            bottom: 8,
+                            left: 2,
                           ),
                           child: Text(
-                            group,
+                            group.toUpperCase(),
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
                               color: muted,
                             ),
                           ),
@@ -197,47 +296,117 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Semantics(
                           label: isUnread
-                              ? tr(context, 'Unread notification', 'വായിക്കാത്ത അറിയിപ്പ്')
-                              : tr(context, 'Read notification', 'വായിച്ച അറിയിപ്പ്'),
+                              ? tr(
+                                  context,
+                                  'Unread notification',
+                                  'വായിക്കാത്ത അറിയിപ്പ്',
+                                )
+                              : tr(
+                                  context,
+                                  'Read notification',
+                                  'വായിച്ച അറിയിപ്പ്',
+                                ),
                           child: Panel(
+                            tone: isUnread ? mint : Colors.white,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
-                              vertical: 8,
+                              vertical: 10,
                             ),
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
                               onTap: () => openItem(item),
-                              leading: Stack(
-                                clipBehavior: Clip.none,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Icon(
-                                    iconFor(item['event_type'] as String?),
-                                    color: isUnread ? green : muted,
-                                  ),
-                                  if (isUnread)
-                                    Positioned(
-                                      right: -2,
-                                      top: -2,
-                                      child: Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: const BoxDecoration(
-                                          color: green,
-                                          shape: BoxShape.circle,
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      IconTile(
+                                        iconFor(item['event_type'] as String?),
+                                        tone: isUnread ? lime : mint,
+                                        color: isUnread ? ink : green,
+                                      ),
+                                      if (isUnread)
+                                        Positioned(
+                                          right: -2,
+                                          top: -2,
+                                          child: Container(
+                                            width: 9,
+                                            height: 9,
+                                            decoration: BoxDecoration(
+                                              color: green,
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: Colors.white,
+                                                width: 1.5,
+                                              ),
+                                            ),
+                                          ),
                                         ),
+                                    ],
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                (item['title'] as String?) ??
+                                                    '',
+                                                style: TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: isUnread
+                                                      ? FontWeight.w800
+                                                      : FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                            if (timeLabel.isNotEmpty) ...[
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                timeLabel,
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: isUnread
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                                  color: isUnread
+                                                      ? green
+                                                      : muted,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          (item['body'] as String?) ?? '',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            color: muted,
+                                            height: 1.3,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (hasPlan) ...[
+                                    const SizedBox(width: 4),
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 10),
+                                      child: Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 18,
+                                        color: muted,
                                       ),
                                     ),
+                                  ],
                                 ],
                               ),
-                              title: Text(
-                                (item['title'] as String?) ?? '',
-                                style: TextStyle(
-                                  fontWeight: isUnread
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text((item['body'] as String?) ?? ''),
                             ),
                           ),
                         ),
@@ -337,7 +506,7 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
         title: tr(context, 'Notification settings', 'അറിയിപ്പ് ക്രമീകരണങ്ങൾ'),
       ),
       body: loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const SingleChildScrollView(child: SkeletonList(count: 5))
           : Content(
               children: [
                 Panel(
@@ -348,7 +517,11 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
                         value: joinUpdates,
                         onChanged: (v) => setState(() => joinUpdates = v),
                         title: Text(
-                          tr(context, 'Join requests & approvals', 'ചേരൽ അപ്ഡേറ്റുകൾ'),
+                          tr(
+                            context,
+                            'Plan join updates',
+                            'ചേരൽ അപ്ഡേറ്റുകൾ',
+                          ),
                         ),
                       ),
                       SwitchListTile(
@@ -360,7 +533,11 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
                         value: reminders,
                         onChanged: (v) => setState(() => reminders = v),
                         title: Text(
-                          tr(context, '30-minute reminders', '30 മിനിറ്റ് ഓർമ്മപ്പെടുത്തലുകൾ'),
+                          tr(
+                            context,
+                            '30-minute reminders',
+                            '30 മിനിറ്റ് ഓർമ്മപ്പെടുത്തലുകൾ',
+                          ),
                         ),
                       ),
                       SwitchListTile(
@@ -374,14 +551,22 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
                         value: planChanges,
                         onChanged: (v) => setState(() => planChanges = v),
                         title: Text(
-                          tr(context, 'Changes & cancellations', 'മാറ്റങ്ങളും റദ്ദാക്കലുകളും'),
+                          tr(
+                            context,
+                            'Changes & cancellations',
+                            'മാറ്റങ്ങളും റദ്ദാക്കലുകളും',
+                          ),
                         ),
                       ),
                       SwitchListTile(
                         value: nearbyOptIn,
                         onChanged: (v) => setState(() => nearbyOptIn = v),
                         title: Text(
-                          tr(context, 'Nearby plan suggestions', 'സമീപത്തുള്ള പ്ലാനുകൾ'),
+                          tr(
+                            context,
+                            'Nearby plan suggestions',
+                            'സമീപത്തുള്ള പ്ലാനുകൾ',
+                          ),
                         ),
                       ),
                     ],
@@ -409,7 +594,9 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
                                 for (var h = 0; h < 24; h++)
                                   DropdownMenuItem(
                                     value: h,
-                                    child: Text('${h.toString().padLeft(2, '0')}:00'),
+                                    child: Text(
+                                      '${h.toString().padLeft(2, '0')}:00',
+                                    ),
                                   ),
                               ],
                               onChanged: (v) {
@@ -428,7 +615,9 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
                                 for (var h = 0; h < 24; h++)
                                   DropdownMenuItem(
                                     value: h,
-                                    child: Text('${h.toString().padLeft(2, '0')}:00'),
+                                    child: Text(
+                                      '${h.toString().padLeft(2, '0')}:00',
+                                    ),
                                   ),
                               ],
                               onChanged: (v) {

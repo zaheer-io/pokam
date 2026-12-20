@@ -1,7 +1,7 @@
 name: pokam
 description: Small, spontaneous plans nearby.
 publish_to: none
-version: 0.3.0+3
+version: 0.6.0+6
 environment:
   sdk: ^3.13.0
 dependencies:
@@ -16,6 +16,8 @@ dependencies:
   image_picker: ^1.2.4
   url_launcher: ^6.3.3
   intl: ^0.20.3
+  geolocator: ^14.2.0
+  http: ^1.6.0
   firebase_core: ^5.3.0
   firebase_messaging: ^17.2.0
 dev_dependencies:
@@ -26,3 +28,9 @@ flutter:
   uses-material-design: true
   assets:
     - config/supabase-dev.json
+    - assets/images/kochi-chai.webp
+  fonts:
+    - family: Red Hat Display
+      fonts:
+        - asset: assets/fonts/RedHatDisplay-ExtraBold.otf
+          weight: 800

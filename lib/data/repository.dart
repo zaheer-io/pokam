@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -18,10 +17,9 @@ abstract class PokamRepository {
   bool get demo;
   bool get signedIn;
   String get userId;
-  Future<void> signIn(String email, String password);
-  Future<bool> signUp(String email, String password);
-  Future<void> requestPasswordReset(String email);
-  Future<void> changePassword(String password);
+  String? get phone;
+  Future<void> sendPhoneCode(String number, {bool link = false});
+  Future<void> verifyPhoneCode(String number, String code, {bool link = false});
   Future<void> signOut();
   Future<PokamData> run(String action, [PokamData data = const {}]);
   Future<void> uploadPhoto(XFile file);
@@ -38,31 +36,29 @@ class SupabaseRepository implements PokamRepository {
   @override
   String get userId => client.auth.currentUser?.id ?? '';
 
-  String get _emailCallback =>
-      kIsWeb ? Uri.base.origin : 'com.pokam.pokam://auth';
+  @override
+  String? get phone => client.auth.currentUser?.phone;
 
   @override
-  Future<void> signIn(String email, String password) async {
-    await client.auth.signInWithPassword(email: email, password: password);
+  Future<void> sendPhoneCode(String number, {bool link = false}) async {
+    if (link) {
+      await client.auth.updateUser(UserAttributes(phone: number));
+    } else {
+      await client.auth.signInWithOtp(phone: number, shouldCreateUser: true);
+    }
   }
 
   @override
-  Future<bool> signUp(String email, String password) async {
-    final result = await client.auth.signUp(
-      email: email,
-      password: password,
-      emailRedirectTo: _emailCallback,
+  Future<void> verifyPhoneCode(
+    String number,
+    String code, {
+    bool link = false,
+  }) async {
+    await client.auth.verifyOTP(
+      phone: number,
+      token: code,
+      type: link ? OtpType.phoneChange : OtpType.sms,
     );
-    return result.session != null;
-  }
-
-  @override
-  Future<void> requestPasswordReset(String email) =>
-      client.auth.resetPasswordForEmail(email, redirectTo: _emailCallback);
-
-  @override
-  Future<void> changePassword(String password) async {
-    await client.auth.updateUser(UserAttributes(password: password));
   }
 
   @override
@@ -115,9 +111,8 @@ class SupabaseRepository implements PokamRepository {
     ) as Map,
   );
 
-  Future<PokamData> opsHealth() async => PokamData.from(
-    await client.rpc('pokam_ops_health') as Map,
-  );
+  Future<PokamData> opsHealth() async =>
+      PokamData.from(await client.rpc('pokam_ops_health') as Map);
 
   Future<String?> photoUrl() async {
     final response = await client.functions.invoke(
@@ -259,27 +254,22 @@ class DemoRepository implements PokamRepository {
   @override
   String get userId => 'demo-user';
   @override
-  Future<void> signIn(String email, String password) async {
-    if (email.toLowerCase() != 'demo@example.com' ||
-        password != 'PokamDemo123!') {
-      throw StateError('Use the demo email and password shown on this screen.');
-    }
+  String? get phone => state['phone'] as String?;
+
+  @override
+  Future<void> sendPhoneCode(String number, {bool link = false}) async {}
+
+  @override
+  Future<void> verifyPhoneCode(
+    String number,
+    String code, {
+    bool link = false,
+  }) async {
+    if (code != '123456') throw StateError('Use the demo verification code.');
     state['signed_in'] = true;
+    state['phone'] = number;
     await _save();
   }
-
-  @override
-  Future<bool> signUp(String email, String password) async {
-    state['signed_in'] = true;
-    await _save();
-    return true;
-  }
-
-  @override
-  Future<void> requestPasswordReset(String email) async {}
-
-  @override
-  Future<void> changePassword(String password) async {}
 
   @override
   Future<void> signOut() async {
@@ -331,6 +321,14 @@ class DemoRepository implements PokamRepository {
       final notifs = rows(state['notifications']);
       return {
         'profile': profile,
+        'user_location': profile == null
+            ? null
+            : {
+                'lat': profile['location_lat'] ?? kakkanadLat,
+                'lng': profile['location_lng'] ?? kakkanadLng,
+                'city': profile['city'],
+                'locality': profile['locality'],
+              },
         'lifecycle_enabled': true,
         'lifecycle_v2': true,
         'notifications_enabled': true,
@@ -403,6 +401,9 @@ class DemoRepository implements PokamRepository {
                     .where((member) => member['status'] == 'approved')
                     .length,
             'exact_place': approved ? plan['exact_place'] : null,
+            'additional_instructions': approved
+                ? plan['additional_instructions']
+                : null,
             'members': [
               if (approved)
                 for (final member in members)
@@ -416,7 +417,7 @@ class DemoRepository implements PokamRepository {
     }
     if (action == 'save_profile') {
       validateProfile(data);
-      state['profile'] = {...data, 'score': profile?['score']}
+      state['profile'] = {...?profile, ...data, 'score': profile?['score']}
         ..remove('eligibility_date');
     } else {
       if (profile == null) throw StateError('Complete your profile first.');
@@ -436,9 +437,9 @@ class DemoRepository implements PokamRepository {
           if (p['cancelled'] == true || p['id'] == excludeId) return false;
           final isMine =
               p['host_id'] == userId ||
-              rows(p['members']).any(
-                (m) => m['user_id'] == userId && m['status'] == 'approved',
-              );
+              rows(
+                p['members'],
+              ).any((m) => m['user_id'] == userId && m['status'] == 'approved');
           if (!isMine) return false;
           final pStart = DateTime.parse(p['starts_at'] as String);
           final pEnd = pStart.add(
@@ -568,8 +569,7 @@ class DemoRepository implements PokamRepository {
               newArea != oldArea ||
               newPlace != oldPlace;
           final overlap = hasOverlap(start, dur, plan['id'] as String);
-          plan['title'] =
-              (data['title'] as String?)?.trim().isNotEmpty == true
+          plan['title'] = (data['title'] as String?)?.trim().isNotEmpty == true
               ? (data['title'] as String).trim()
               : plan['title'];
           plan['category'] = data['category'] ?? plan['category'];
@@ -654,7 +654,11 @@ class DemoRepository implements PokamRepository {
               plan['max_spots'] != null &&
               members.where((m) => m['status'] == 'approved').length + 1 >=
                   plan['max_spots'];
-          if (plan == null || !_upcoming(plan) || host || mine != null || isFull) {
+          if (plan == null ||
+              !_upcoming(plan) ||
+              host ||
+              mine != null ||
+              isFull) {
             throw StateError('This plan can no longer be joined.');
           }
           if (plan['women_only'] == true && profile['gender'] != 'female') {
@@ -708,12 +712,15 @@ class DemoRepository implements PokamRepository {
           plan['members'] = members;
         case 'chat':
         case 'send':
+        case 'send_chat_pin':
+        case 'remove_chat_pin':
           if (!approved || !_chatOpen(plan!)) {
             throw StateError('This chat is unavailable.');
           }
           final messages = rows(state['messages']);
           if (action == 'chat') {
             return {
+              'chat_pins_enabled': true,
               'messages': messages
                   .where(
                     (m) =>
@@ -723,7 +730,42 @@ class DemoRepository implements PokamRepository {
                   .toList(),
             };
           }
-          final message = (data['text'] as String).trim();
+          if (action == 'remove_chat_pin') {
+            final target = messages
+                .where(
+                  (m) =>
+                      m['id'] == data['message_id'] &&
+                      m['plan_id'] == plan['id'] &&
+                      m['user_id'] == userId,
+                )
+                .firstOrNull;
+            if (target != null && target.remove('pin') != null) {
+              target['text'] = 'Removed an approximate location';
+            }
+            state['messages'] = messages;
+            break;
+          }
+          final sharingPin = action == 'send_chat_pin';
+          Map<String, double>? pin;
+          if (sharingPin) {
+            final lat = data['lat'];
+            final lng = data['lng'];
+            if (lat is! num ||
+                lng is! num ||
+                !lat.isFinite ||
+                !lng.isFinite ||
+                lat.abs() > 90 ||
+                lng.abs() > 180) {
+              throw StateError('Choose a valid location.');
+            }
+            pin = {
+              'lat': (lat * 100).round() / 100,
+              'lng': (lng * 100).round() / 100,
+            };
+          }
+          final message = sharingPin
+              ? 'Shared an approximate location'
+              : (data['text'] as String).trim();
           if (message.isEmpty ||
               message.length > 500 ||
               RegExp(
@@ -740,6 +782,7 @@ class DemoRepository implements PokamRepository {
             'user_id': userId,
             'name': profile['name'],
             'text': message,
+            'pin': ?pin,
             'created_at': DateTime.now().toIso8601String(),
           });
           state['messages'] = messages;
@@ -761,15 +804,19 @@ class DemoRepository implements PokamRepository {
             throw StateError('Choose 1, 2, or 4 hours.');
           }
           final exp = enabled
-              ? DateTime.now().toUtc().add(Duration(hours: hours)).toIso8601String()
+              ? DateTime.now()
+                    .toUtc()
+                    .add(Duration(hours: hours))
+                    .toIso8601String()
               : null;
           state['availability'] = {
             ...data,
             'duration_hours': hours,
             'expires_at': exp,
           };
-          state['free_until'] =
-              (enabled && data['invite_opt_in'] != false) ? exp : null;
+          state['free_until'] = (enabled && data['invite_opt_in'] != false)
+              ? exp
+              : null;
           result = {'expires_at': exp, 'enabled': enabled};
         case 'availability_matches':
           final ap = state['availability'] as Map? ?? {};
@@ -847,7 +894,9 @@ class DemoRepository implements PokamRepository {
           if (token.length < 10) {
             throw StateError('Invalid device token.');
           }
-          final tokens = List<String>.from(state['device_tokens'] as List? ?? []);
+          final tokens = List<String>.from(
+            state['device_tokens'] as List? ?? [],
+          );
           if (!tokens.contains(token)) tokens.add(token);
           state['device_tokens'] = tokens;
         case 'revoke_device_token':
@@ -1059,26 +1108,9 @@ DateTime indiaToday([DateTime? now]) =>
     (now ?? DateTime.now()).toUtc().add(const Duration(hours: 5, minutes: 30));
 
 void validateProfile(PokamData data, {DateTime? now}) {
-  final today = indiaToday(now);
-
-  final year = data['birth_year'] as int? ?? 0;
-  if (year < 1900 || year > today.year - 18 || data['adult'] != true) {
-    throw StateError('Pokam is for adults aged 18 and older.');
-  }
-  if (year == today.year - 18) {
-    final raw = data['eligibility_date'];
-    final born = raw is String ? DateTime.tryParse(raw) : null;
-    if (born == null ||
-        born.year != year ||
-        born.toIso8601String().substring(0, 10) != raw ||
-        born.month > today.month ||
-        (born.month == today.month && born.day > today.day)) {
-      throw StateError('You must have reached your eighteenth birthday.');
-    }
-  }
-  if ((data['name'] as String).trim().isEmpty ||
-      (data['city'] as String).trim().isEmpty ||
-      (data['interests'] as List).toSet().length != 3) {
+  if ((data['name'] as String? ?? '').trim().isEmpty ||
+      (data['city'] as String? ?? '').trim().isEmpty ||
+      ((data['interests'] as List?) ?? const []).toSet().length != 3) {
     throw StateError(
       'Add your name and city, and choose exactly three interests.',
     );

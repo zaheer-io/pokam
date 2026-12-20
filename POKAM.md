@@ -86,3 +86,26 @@ For an application rollback, reinstall the previous client and retain the new da
 4. Deliver area selection, richer plans, waitlist and matching after those foundations. Defer mutual connections and optional media until participation evidence supports them.
 
 **Local validation for 0.3.0.** Flutter analysis reported no issues, six Flutter tests passed, and the Android debug APK built successfully. The baseline and new RPC migration passed the SQL regression fixture in local PostgreSQL/PostGIS using PGlite with a simulated Supabase Auth schema. Hosted migration, mobile email delivery and iOS validation are pending.
+
+## 0.5.0 phone identity and location
+
+Phone verification replaces email login in the client. Supabase Auth owns number uniqueness and verification. Pokam keeps the existing Auth user ID as its profile and membership key. Signed-in email members can attach a verified number to that same account from Settings. Onboarding now offers area selection, and Settings groups phone, discovery area, language, notifications and account actions.
+
+The location picker supports foreground GPS, debounced Photon search and a manual map pin. A denied permission does not prevent area selection. Saved discovery coordinates are coarse. Plans are filtered by the member’s selected area once the new migration is applied. Existing plans that the member hosts or has joined remain in My Plans. The [setup guide](README.md#location-provider-setup) explains SMS, geocoding and the migration prerequisites.
+
+## 0.6.0 profile, meetup privacy and plan chat
+
+- **Profile → Trusted contacts** explains the feature before asking for a phone number. A contact is someone you choose to text from a confirmed plan's **Need help** menu. Pokam opens an SMS draft and lets you choose the recipient. It sends no automatic SMS or location updates. The contact list is private to your account. There are up to five contacts on the current backend.
+- **Create → Group size** separates capacity, joining rules and optional settings. Open plans let eligible people join directly when there is room. Host-approval plans require the host to accept requests. Both reserve the exact venue for the host and confirmed members. The review shows what a guest can see separately from the private section.
+- **New migration behavior:** private meetup notes are omitted from guest feed responses and public map coordinates are rounded. The client enables editing private notes only after the server announces support. Do not place private details in a plan title, area name or public description.
+- **Plan chat** has a visible connection state and per-message times. It subscribes to the plan's Realtime update signal, refreshes on connection and reconnect, and coalesces overlapping reads so updates arriving during a fetch are picked up. An eight-second authorization and sync check covers missed signals and revoked membership.
+- **Share a meetup pin** opens GPS, search or manual pin selection and requires a confirmation. The server accepts only a one-time approximate point, rounded to two decimals. Only confirmed chat members can fetch it. The sender can remove it from the conversation. Someone who already opened or copied a pin may retain it. Pins follow chat expiry and delete with their parent message.
+- **Deferred:** chat photo uploads, background location and continuous live location sharing. Profile photos still use the existing private avatar flow. Chat attachments need private per-plan storage authorization, removal, moderation and retention first.
+
+Meetup's documented event rooms include confirmed attendees. WhatsApp pairs live-location sharing with a way to stop sharing. Pokam uses the confirmed-member boundary and a sender removal control with a one-time meetup pin. The Realtime subscription transports a revision signal, and message content still goes through the authenticated RPC. [Meetup event chat](https://help.meetup.com/hc/en-us/articles/48377254200589-Joining-event-chats-and-third-party-messaging-on-Meetup) · [WhatsApp live location](https://faq.whatsapp.com/480865177351335/?cms_platform=android&helpref=faq_content) · [Supabase Realtime](https://supabase.com/docs/guides/realtime/postgres-changes)
+
+### Rollout and validation
+
+Apply `20261220001400_plan_chat_sharing.sql` after the existing migrations in staging. Ensure `public.pokam_chat_updates` is published through `supabase_realtime`. The migration adds it to an existing publication when necessary. No extra key or storage bucket is needed. Test with two actual devices or sessions: join a plan, send text and a pin from one session, observe the other updating, remove the pin, withdraw and check that the withdrawn session can no longer read the chat.
+
+The [SQL fixture](supabase/tests/plan_chat_sharing.sql) exercises guest venue and note redaction, coarse feed and pin coordinates, host/guest message authorization, author-only removal and withdrawn-member access. The transaction rolls back.

@@ -114,136 +114,204 @@ class _SmartAvailabilityScreenState extends State<SmartAvailabilityScreen> {
         child: Content(
           children: [
             Panel(
+              tone: isActive ? green : mint,
+              child: Row(
+                children: [
+                  IconTile(
+                    Icons.bolt_rounded,
+                    tone: isActive ? lime : Colors.white,
+                    color: ink,
+                    size: 48,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            if (isActive) ...[
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: lime,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                isActive
+                                    ? tr(
+                                        context,
+                                        'You’re free right now',
+                                        'നിങ്ങൾ ഇപ്പോൾ ഒഴിവാണ്',
+                                      )
+                                    : tr(
+                                        context,
+                                        'Set your free window',
+                                        'ഒഴിവുള്ള സമയം തിരഞ്ഞെടുക്കുക',
+                                      ),
+                                style: TextStyle(
+                                  fontFamily: displayFont,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: isActive ? Colors.white : ink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isActive && expiresAt != null
+                              ? '${tr(context, 'Active until', 'സജീവം')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(expiresAt!.toLocal()))}'
+                              : tr(
+                                  context,
+                                  'Get matched with open plans nearby.',
+                                  'സമീപത്തുള്ള ഓപ്പൺ പ്ലാനുകൾ കണ്ടെത്തൂ.',
+                                ),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: isActive
+                                ? Colors.white.withValues(alpha: 0.85)
+                                : muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    isActive
-                        ? tr(
-                            context,
-                            'You are visible for matching plans',
-                            'നിങ്ങൾ യോജിക്കുന്ന പ്ലാനുകൾക്കായി സജീവമാണ്',
-                          )
-                        : tr(
-                            context,
-                            'Set your free window to see matching plans nearby.',
-                            'യോജിക്കുന്ന അടുത്തുള്ള പ്ലാനുകൾ കാണാൻ സമയം തിരഞ്ഞെടുക്കുക.',
-                          ),
-                    style: const TextStyle(fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    tr(context, 'How long?', 'എത്ര സമയം?'),
-                    style: const TextStyle(color: muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final h in const [1, 2, 4])
-                        ChoiceChip(
-                          showCheckmark: false,
-                          selected: durationHours == h,
-                          label: Text('$h ${tr(context, 'hr', 'മണിക്കൂർ')}'),
-                          onSelected: (_) => setState(() => durationHours = h),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    tr(context, 'Activities', 'പ്രവർത്തനങ്ങൾ'),
-                    style: const TextStyle(color: muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final key in categories.keys)
-                        FilterChip(
-                          selected: activities.contains(key),
-                          label: Text(categoryName(context, key)),
-                          onSelected: (v) => setState(() {
-                            if (v) {
-                              activities.add(key);
-                            } else {
-                              activities.remove(key);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<int>(
-                          initialValue: radiusKm,
-                          decoration: InputDecoration(
-                            labelText: tr(context, 'Radius', 'ദൂരം'),
-                          ),
-                          items: [
-                            for (final km in const [1, 3, 5, 10, 25])
-                              DropdownMenuItem(value: km, child: Text('$km km')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => radiusKm = v);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: maxCost,
-                          decoration: InputDecoration(
-                            labelText: tr(context, 'Max budget', 'ബജറ്റ്'),
-                          ),
-                          items: [
-                            for (final c in const [
-                              'free',
-                              'under_100',
-                              '100_300',
-                              '300_plus',
-                            ])
-                              DropdownMenuItem(
-                                value: c,
-                                child: Text(
-                                  c == '300_plus'
-                                      ? tr(context, 'Any', 'ഏതും')
-                                      : costLabel(context, c),
-                                ),
-                              ),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => maxCost = v);
-                          },
-                        ),
-                      ),
-                    ],
+                    tr(context, 'How long are you free?', 'എത്ര സമയം?'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
                     children: [
-                      FilterChip(
+                      for (final h in const [1, 2, 4])
+                        PokamChip(
+                          selected: durationHours == h,
+                          label: '$h ${tr(context, 'hr', 'മണിക്കൂർ')}',
+                          onSelected: () => setState(() => durationHours = h),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    tr(context, 'What sounds good?', 'പ്രവർത്തനങ്ങൾ'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final key in categories.keys)
+                        PokamChip(
+                          icon: categories[key]!.$3,
+                          selected: activities.contains(key),
+                          label: categoryName(context, key),
+                          onSelected: () => setState(() {
+                            if (activities.contains(key)) {
+                              activities.remove(key);
+                            } else {
+                              activities.add(key);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    tr(context, 'Distance', 'ദൂരം'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final km in const [1, 3, 5, 10, 25])
+                        PokamChip(
+                          selected: radiusKm == km,
+                          label: '$km km',
+                          onSelected: () => setState(() => radiusKm = km),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    tr(context, 'Budget', 'ബജറ്റ്'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final c in const [
+                        'free',
+                        'under_100',
+                        '100_300',
+                        '300_plus',
+                      ])
+                        PokamChip(
+                          selected: maxCost == c,
+                          label: c == '300_plus'
+                              ? tr(context, 'Any', 'ഏതും')
+                              : costLabel(context, c),
+                          onSelected: () => setState(() => maxCost = c),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1, color: line),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      PokamChip(
                         selected: languages.contains('en'),
-                        label: const Text('English'),
-                        onSelected: (v) => setState(() {
-                          if (v) {
-                            languages.add('en');
-                          } else {
+                        label: 'English',
+                        onSelected: () => setState(() {
+                          if (languages.contains('en')) {
                             languages.remove('en');
+                          } else {
+                            languages.add('en');
                           }
                         }),
                       ),
-                      FilterChip(
+                      PokamChip(
                         selected: languages.contains('ml'),
-                        label: const Text('മലയാളം'),
-                        onSelected: (v) => setState(() {
-                          if (v) {
-                            languages.add('ml');
-                          } else {
+                        label: 'മലയാളം',
+                        onSelected: () => setState(() {
+                          if (languages.contains('ml')) {
                             languages.remove('ml');
+                          } else {
+                            languages.add('ml');
                           }
                         }),
                       ),
@@ -269,8 +337,16 @@ class _SmartAvailabilityScreenState extends State<SmartAvailabilityScreen> {
                           onPressed: busy ? null : () => save(true),
                           child: Text(
                             isActive
-                                ? tr(context, 'Update availability', 'അപ്ഡേറ്റ് ചെയ്യുക')
-                                : tr(context, 'Set free now', 'ഒഴിവുണ്ടെന്ന് അറിയിക്കുക'),
+                                ? tr(
+                                    context,
+                                    'Update availability',
+                                    'അപ്ഡേറ്റ് ചെയ്യുക',
+                                  )
+                                : tr(
+                                    context,
+                                    'Set free now',
+                                    'ഒഴിവുണ്ടെന്ന് അറിയിക്കുക',
+                                  ),
                           ),
                         ),
                       ),
@@ -297,7 +373,7 @@ class _SmartAvailabilityScreenState extends State<SmartAvailabilityScreen> {
             ),
             const SizedBox(height: 8),
             if (loadingMatches)
-              const Center(child: CircularProgressIndicator())
+              const SkeletonList(count: 2, padding: 0)
             else if (matches.isEmpty)
               Panel(
                 child: Text(
