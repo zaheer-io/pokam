@@ -14,6 +14,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/ui.dart';
 import 'data/repository.dart';
 import 'features/account.dart';
+import 'features/availability.dart';
 import 'features/discover.dart';
 import 'features/location_picker.dart';
 import 'features/moderation.dart';
@@ -510,6 +511,27 @@ class _ShellState extends State<Shell> {
               await widget.repo.run('availability', {'enabled': enabled});
               await refresh();
             }),
+            openSmartAvailability:
+                home['smart_availability_enabled'] == true
+                ? () async {
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => SmartAvailabilityScreen(
+                          repo: widget.repo,
+                          initial: home['availability'] as PokamData?,
+                          openPlan: (pid) {
+                            final target = rows(home['plans'])
+                                .where((p) => p['id'] == pid)
+                                .firstOrNull;
+                            if (target != null) open(target);
+                          },
+                        ),
+                      ),
+                    );
+                    await refresh();
+                  }
+                : null,
           ),
           RefreshIndicator(
             onRefresh: refresh,

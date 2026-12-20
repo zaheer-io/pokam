@@ -66,12 +66,14 @@ class Discover extends StatefulWidget {
     required this.create,
     required this.availability,
     required this.refresh,
+    this.openSmartAvailability,
   });
   final PokamData home;
   final ValueChanged<PokamData> open;
   final ValueChanged<String> create;
   final ValueChanged<bool> availability;
   final Future<void> Function() refresh;
+  final VoidCallback? openSmartAvailability;
 
   @override
   State<Discover> createState() => _DiscoverState();
@@ -326,18 +328,41 @@ class _DiscoverState extends State<Discover> {
           const SizedBox(height: 8),
           Panel(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: SwitchListTile(
-              secondary: const Icon(Icons.bolt_outlined, color: green),
-              title: Text(
-                tr(context, 'I’m free for 2 hours', 'രണ്ട് മണിക്കൂർ ഒഴിവുണ്ട്'),
-              ),
-              subtitle: free
-                  ? Text(
-                      '${tr(context, 'Available until', 'ലഭ്യമാണ്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(until!.toLocal()))}',
-                    )
-                  : null,
-              value: free,
-              onChanged: widget.availability,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.bolt_outlined, color: green),
+                  title: Text(
+                    tr(
+                      context,
+                      'I’m free for 2 hours',
+                      'രണ്ട് മണിക്കൂർ ഒഴിവുണ്ട്',
+                    ),
+                  ),
+                  subtitle: free
+                      ? Text(
+                          '${tr(context, 'Available until', 'ലഭ്യമാണ്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(until!.toLocal()))}',
+                        )
+                      : null,
+                  value: free,
+                  onChanged: widget.availability,
+                ),
+                if (widget.openSmartAvailability != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: widget.openSmartAvailability,
+                      icon: const Icon(Icons.tune_rounded, size: 16),
+                      label: Text(
+                        tr(
+                          context,
+                          'Customize & find matches',
+                          'ക്രമീകരിച്ച് മാച്ചുകൾ കാണുക',
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],

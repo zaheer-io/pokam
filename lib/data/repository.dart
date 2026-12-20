@@ -338,6 +338,8 @@ class DemoRepository implements PokamRepository {
         'discovery_v2': true,
         'waitlist_enabled': true,
         'flexible_plans': true,
+        'smart_availability_enabled': true,
+        'availability': state['availability'],
         'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
             .where((n) => n['read_at'] == null)
@@ -749,6 +751,41 @@ class DemoRepository implements PokamRepository {
           state['free_until'] = data['enabled'] == true
               ? DateTime.now().add(const Duration(hours: 2)).toIso8601String()
               : null;
+        case 'set_availability':
+          final enabled = data['enabled'] == true;
+          final hours = (data['duration_hours'] as int?) ?? 2;
+          if (![1, 2, 4].contains(hours)) {
+            throw StateError('Choose 1, 2, or 4 hours.');
+          }
+          final exp = enabled
+              ? DateTime.now().toUtc().add(Duration(hours: hours)).toIso8601String()
+              : null;
+          state['availability'] = {
+            ...data,
+            'duration_hours': hours,
+            'expires_at': exp,
+          };
+          state['free_until'] =
+              (enabled && data['invite_opt_in'] != false) ? exp : null;
+          result = {'expires_at': exp, 'enabled': enabled};
+        case 'availability_matches':
+          final ap = state['availability'] as Map? ?? {};
+          final acts = List<String>.from(
+            (ap['activities'] as List?) ?? const ['chai', 'study', 'beach'],
+          );
+          final now = DateTime.now();
+          final expRaw = ap['expires_at'] as String?;
+          final exp = expRaw != null
+              ? DateTime.tryParse(expRaw)
+              : now.add(const Duration(hours: 4));
+          final matched = visible.where((p) {
+            final start = DateTime.parse(p['starts_at'] as String);
+            return start.isAfter(now) &&
+                (exp == null || !start.isAfter(exp)) &&
+                p['host_id'] != userId &&
+                acts.contains(p['category']);
+          }).toList();
+          return {'matches': matched};
         case 'contact':
           state['contact'] = data;
         case 'block':

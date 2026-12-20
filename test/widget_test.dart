@@ -395,4 +395,22 @@ void main() {
     final home = await repo.run('home');
     expect((home['profile'] as Map)['city'], 'Fort Kochi');
   });
+
+  test('smart availability matches deterministically and rejects invalid hours', () async {
+    final repo = DemoRepository(prefs);
+    await expectLater(
+      repo.run('set_availability', {'enabled': true, 'duration_hours': 3}),
+      throwsStateError,
+    );
+    await repo.run('set_availability', {
+      'enabled': true,
+      'duration_hours': 4,
+      'activities': ['chai'],
+      'invite_opt_in': true,
+    });
+    final res = await repo.run('availability_matches');
+    final matches = rows(res['matches']);
+    expect(matches.any((m) => m['category'] == 'chai'), isTrue);
+    expect(matches.any((m) => m['category'] == 'turf'), isFalse);
+  });
 }

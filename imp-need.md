@@ -178,3 +178,22 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [ ] **Legal review before allowing under-18 users in India:** DPDP Act 2023 requires *verifiable* parental consent for minors (a checkbox alone is not sufficient in production).
 - [ ] Optional: configure `--dart-define=GEOCODING_API_URL=https://...` (Photon / MapTiler / Geoapify) for production-scale autocomplete.
 - [ ] Optional: add native `geolocator` plugin + Android/iOS location permissions when ready for live GPS auto-detection.
+
+---
+
+## Phase 8 — Smart Availability Matching ("I'm Free Now")
+
+### What was done
+- **Migration:** `supabase/migrations/20261220000900_smart_availability_matching.sql`
+  - Added RLS-protected `pokam_private.availability_prefs` (`1`/`2`/`4` hour window, activities, languages, travel radius `1–50 km`, max budget, explicit `invite_opt_in`, expiry).
+  - Added `set_availability` (syncs legacy `profiles.free_until` when opted in) and deterministic `availability_matches` RPC (zero fake matches, zero private venue leakage).
+  - Layered `public.pokam` over `pokam_private.pokam_v7` adding `smart_availability_enabled: true` and `availability` to `home`.
+- **Flutter UI & Demo:**
+  - Added `lib/features/availability.dart` (`SmartAvailabilityScreen`) with window selector, activity/language/radius/budget filters, host-invite opt-in toggle, and live matching plans list.
+  - Wired into Discover's **"I'm free for 2 hours"** card (`lib/features/discover.dart`, `lib/main.dart`) and added matching mock handlers in `lib/data/repository.dart`.
+- **Tests:** Added `supabase/tests/smart_availability_matching.sql` and Flutter deterministic matching test (18/18 passing).
+
+### Needed from your side
+- [x] Applied `20261219000700_waitlist_and_my_plans.sql` and `20261219000800_open_closed_flexible_plans.sql` to Supabase.
+- [ ] Apply `supabase/migrations/20261220000900_smart_availability_matching.sql` to Supabase.
+- [ ] Test **"Customize & find matches"** from the Discover availability card against your live plans.
