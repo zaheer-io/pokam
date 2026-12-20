@@ -893,6 +893,52 @@ class _PlanDetailState extends State<PlanDetail> {
       appBar: AppBar(
         title: Text(tr(context, 'Plan details', 'പ്ലാൻ വിവരങ്ങൾ')),
         actions: [
+          IconButton(
+            tooltip: tr(context, 'Share plan', 'പ്ലാൻ പങ്കിടുക'),
+            onPressed: () {
+              const baseUrl = String.fromEnvironment(
+                'POKAM_SHARE_BASE_URL',
+                defaultValue: 'https://pokam.app/plan',
+              );
+              final link = '$baseUrl/${plan['id']}';
+              final preview =
+                  '${plan['title']}\n'
+                  '${plan['area_name']} · ${planTime(context, start)}\n'
+                  '${costLabel(context, plan['estimated_cost'] as String?)}\n'
+                  '$link';
+              showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (sheet) => SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          tr(sheet, 'Share public preview', 'പൊതു വിവരങ്ങൾ പങ്കിടുക'),
+                          style: Theme.of(sheet).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Panel(child: SelectableText(preview)),
+                        const SizedBox(height: 8),
+                        Text(
+                          tr(
+                            sheet,
+                            'Exact venue and participant details are never included in public links.',
+                            'കൃത്യമായ സ്ഥലവും അംഗങ്ങളുടെ വിവരങ്ങളും പൊതു ലിങ്കിൽ ഉൾപ്പെടുത്തുന്നില്ല.',
+                          ),
+                          style: const TextStyle(fontSize: 11, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.share_outlined),
+          ),
           if (!host)
             PopupMenuButton<String>(
               enabled: !busy,
@@ -1287,6 +1333,101 @@ class _PlanDetailState extends State<PlanDetail> {
                   ),
                   icon: const Icon(Icons.shield_outlined),
                   label: Text(tr(context, 'Need help?', 'സഹായം വേണോ?')),
+                ),
+              if (host)
+                OutlinedButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () => guard(context, () async {
+                          final res = await widget.repo.run(
+                            'generate_checkin_code',
+                            {'plan_id': plan['id']},
+                          );
+                          if (!context.mounted) return;
+                          await showDialog<void>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(
+                                tr(ctx, 'Check-in code', 'ചെക്ക്-ഇൻ കോഡ്'),
+                              ),
+                              content: Text(
+                                '${res['code']}\n\n${tr(ctx, 'Share this code in person. Valid for 30 minutes.', 'ഈ കോഡ് നേരിട്ട് പങ്കിടുക. 30 മിനിറ്റ് സാധുവാണ്.')}',
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 3,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text(tr(ctx, 'Close', 'അടയ്ക്കുക')),
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                  icon: const Icon(Icons.qr_code_2_outlined),
+                  label: Text(
+                    tr(context, 'Show check-in code', 'ചെക്ക്-ഇൻ കോഡ് കാണിക്കുക'),
+                  ),
+                )
+              else if (plan['checked_in'] == true)
+                Panel(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.verified_outlined, color: green),
+                      const SizedBox(width: 8),
+                      Text(
+                        tr(context, 'Attendance verified', 'ഹാജർ സ്ഥിരീകരിച്ചു'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final ctrl = TextEditingController();
+                          final code = await showDialog<String>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text(
+                                tr(ctx, 'Enter check-in code', 'ചെക്ക്-ഇൻ കോഡ് നൽകുക'),
+                              ),
+                              content: TextField(
+                                controller: ctrl,
+                                keyboardType: TextInputType.number,
+                                maxLength: 6,
+                                decoration: InputDecoration(
+                                  labelText: tr(ctx, '6-digit code', '6 അക്ക കോഡ്'),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: Text(tr(ctx, 'Cancel', 'റദ്ദാക്കുക')),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(ctx, ctrl.text.trim()),
+                                  child: Text(tr(ctx, 'Verify', 'സ്ഥിരീകരിക്കുക')),
+                                ),
+                              ],
+                            ),
+                          );
+                          ctrl.dispose();
+                          if (code != null && code.isNotEmpty && mounted) {
+                            await act('verify_checkin_code', {'code': code});
+                          }
+                        },
+                  icon: const Icon(Icons.verified_user_outlined),
+                  label: Text(
+                    tr(context, 'Check in with code', 'കോഡ് ഉപയോഗിച്ച് ചെക്ക്-ഇൻ'),
+                  ),
                 ),
               if (ended)
                 OutlinedButton.icon(

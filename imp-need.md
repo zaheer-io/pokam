@@ -197,3 +197,22 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [x] Applied `20261219000700_waitlist_and_my_plans.sql` and `20261219000800_open_closed_flexible_plans.sql` to Supabase.
 - [ ] Apply `supabase/migrations/20261220000900_smart_availability_matching.sql` to Supabase.
 - [ ] Test **"Customize & find matches"** from the Discover availability card against your live plans.
+
+---
+
+## Phase 9 — Verified Attendance Check-In & Shareable Plan Links
+
+### What was done
+- **Migration:** `supabase/migrations/20261220001000_checkin_and_sharing.sql`
+  - Added RLS-protected `pokam_private.checkin_codes`, `pokam_private.checkins` (replay-safe `(plan_id, user_id)` PK), and `pokam_private.attendance_disputes`.
+  - Added RPC actions: `generate_checkin_code` (host-only, 6-digit, 30-min expiry, valid `[start-30m, end+2h]`), `verify_checkin_code` (confirmed member only, replay-rejected), `dispute_attendance`, and `public_plan_preview` (never exposes `exact_place`, phones, or member list).
+  - Layered `public.pokam` over `pokam_private.pokam_v8` adding `checkin_enabled: true`, `checked_in`, and `verified_checkins` to `home`.
+- **Flutter UI & Demo:**
+  - `lib/features/plans.dart` — Added **Share plan** public preview sheet (configurable via `--dart-define=POKAM_SHARE_BASE_URL=...`), host **Show check-in code**, member **Check in with code**, and **Attendance verified** badge.
+  - `lib/data/repository.dart` — Added matching demo actions.
+- **Tests:** Added `supabase/tests/checkin_and_sharing.sql` and Flutter test for `public_plan_preview` redaction & dispute validation (19/19 passing).
+
+### Needed from your side
+- [x] Applied `20261220000900_smart_availability_matching.sql` to Supabase.
+- [ ] Apply `20261220001000_checkin_and_sharing.sql` to Supabase.
+- [ ] Optional: configure owner domain for Android App Links / iOS Universal Links and pass `--dart-define=POKAM_SHARE_BASE_URL=https://yourdomain.com/plan`.

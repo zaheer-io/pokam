@@ -339,6 +339,7 @@ class DemoRepository implements PokamRepository {
         'waitlist_enabled': true,
         'flexible_plans': true,
         'smart_availability_enabled': true,
+        'checkin_enabled': true,
         'availability': state['availability'],
         'trusted_contacts': rows(state['trusted_contacts']),
         'unread_notifications': notifs
@@ -974,6 +975,60 @@ class DemoRepository implements PokamRepository {
             'created_at': DateTime.now().toIso8601String(),
           });
           state['messages'] = messages;
+        case 'public_plan_preview':
+          if (plan == null) throw StateError('This plan is unavailable.');
+          return {
+            'id': plan['id'],
+            'title': plan['title'],
+            'category': plan['category'],
+            'area_name': plan['area_name'],
+            'starts_at': plan['starts_at'],
+            'duration_minutes': plan['duration_minutes'] ?? 90,
+            'plan_type': plan['plan_type'] ?? 'open',
+            'eligibility': plan['eligibility'] ?? 'everyone',
+            'estimated_cost': plan['estimated_cost'] ?? 'free',
+            'capacity_unlimited': plan['capacity_unlimited'] == true,
+            'max_spots': plan['max_spots'],
+            'joined':
+                1 + members.where((m) => m['status'] == 'approved').length,
+          };
+        case 'generate_checkin_code':
+          if (plan == null || !host) {
+            throw StateError('Only the host can generate a check-in code.');
+          }
+          const demoCode = '482913';
+          plan['checkin_code'] = demoCode;
+          result = {
+            'code': demoCode,
+            'expires_at': DateTime.now()
+                .toUtc()
+                .add(const Duration(minutes: 30))
+                .toIso8601String(),
+          };
+        case 'verify_checkin_code':
+          if (plan == null || host || mine?['status'] != 'approved') {
+            throw StateError('Only confirmed participants can check in.');
+          }
+          if (data['code'] != plan['checkin_code']) {
+            throw StateError('Invalid or expired check-in code.');
+          }
+          if (plan['checked_in'] == true) {
+            throw StateError('You have already checked in for this plan.');
+          }
+          plan['checked_in'] = true;
+          result = {'verified': true};
+        case 'dispute_attendance':
+          final note = (data['note'] as String?)?.trim() ?? '';
+          if (note.isEmpty) {
+            throw StateError('Add a short note explaining the issue.');
+          }
+          final disputes = rows(state['disputes']);
+          disputes.add({
+            'plan_id': data['plan_id'],
+            'note': note,
+            'status': 'pending',
+          });
+          state['disputes'] = disputes;
         default:
           throw StateError('Unknown action: $action');
       }

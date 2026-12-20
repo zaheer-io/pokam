@@ -413,4 +413,19 @@ void main() {
     expect(matches.any((m) => m['category'] == 'chai'), isTrue);
     expect(matches.any((m) => m['category'] == 'turf'), isFalse);
   });
+
+  test('public_plan_preview hides exact_place and disputes require note', () async {
+    final repo = DemoRepository(prefs);
+    final preview = await repo.run('public_plan_preview', {'plan_id': 'chai'});
+    expect(preview.containsKey('exact_place'), isFalse);
+    expect(preview['area_name'], 'Infopark, Kakkanad');
+    await expectLater(
+      repo.run('dispute_attendance', {'plan_id': 'chai', 'note': '   '}),
+      throwsStateError,
+    );
+    await repo.run('dispute_attendance', {
+      'plan_id': 'chai',
+      'note': 'Was present at entrance',
+    });
+  });
 }
