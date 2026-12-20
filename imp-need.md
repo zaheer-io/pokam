@@ -362,3 +362,21 @@ In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by d
 ### Verified
 - `flutter analyze` → **No issues found!**
 - `flutter test` → **22/22 tests passed**
+
+---
+
+## UI Redesign Phase 5 (P1/P2) — Activity Grouping, Profile Consolidation & Phone Label Fix
+
+### What was done
+- **Activity inbox (`lib/features/notifications.dart`):**
+  - Grouped notifications by day (**Today / Yesterday / Earlier**).
+  - Added optimistic read-state rollback on server error + accessible unread/read `Semantics` labels.
+  - Safe root-tab tap handling (`if (!widget.isRootTab) Navigator.pop(context)`).
+- **Profile consolidation (`lib/main.dart`):**
+  - Removed the duplicate legacy **`Trusted contact`** row when `safety_v2` is active so only one unified **Trusted contacts** entry appears.
+  - Added **Community & safety** section header.
+- **Trusted contacts editor (`lib/features/safety.dart`):** Replaced truncated phone label with persistent **`Phone number`** label and non-truncated multi-line helper (`Include country code, e.g. +919876543210`).
+
+### Verified
+- `flutter analyze` → **No issues found!**
+- `flutter test` → **22/22 tests passed**

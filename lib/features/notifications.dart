@@ -62,20 +62,38 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
 
   Future<void> openItem(PokamData item) async {
     if (item['read_at'] == null) {
-      await guard(context, () async {
-        await widget.repo.run('read_notification', {'id': item['id']});
+      final prev = item['read_at'];
+      setState(() {
+        item['read_at'] = DateTime.now().toUtc().toIso8601String();
       });
-      if (mounted) {
-        setState(() {
-          item['read_at'] = DateTime.now().toUtc().toIso8601String();
-        });
+      try {
+        await widget.repo.run('read_notification', {'id': item['id']});
+      } catch (e) {
+        if (mounted) {
+          setState(() => item['read_at'] = prev);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.toString())),
+          );
+        }
+        return;
       }
     }
     final pid = item['plan_id'] as String?;
     if (pid != null && widget.openPlan != null && mounted) {
-      Navigator.pop(context);
+      if (!widget.isRootTab) Navigator.pop(context);
       widget.openPlan!(pid);
     }
+  }
+
+  String dayGroup(BuildContext context, PokamData item) {
+    final created = DateTime.tryParse(item['created_at'] as String? ?? '')?.toLocal();
+    if (created == null) return tr(context, 'Earlier', 'മുമ്പുള്ളവ');
+    final now = DateTime.now();
+    if (DateUtils.isSameDay(created, now)) return tr(context, 'Today', 'ഇന്ന്');
+    if (DateUtils.isSameDay(created, now.subtract(const Duration(days: 1)))) {
+      return tr(context, 'Yesterday', 'ഇന്നലെ');
+    }
+    return tr(context, 'Earlier', 'മുമ്പുള്ളവ');
   }
 
   IconData iconFor(String? eventType) => switch (eventType) {
@@ -147,53 +165,84 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
                   ),
                 ],
               )
-            : ListView.separated(
+            : ListView.builder(
                 padding: const EdgeInsets.all(16),
                 itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final item = items[index];
+                  final group = dayGroup(context, item);
+                  final showHeader =
+                      index == 0 ||
+                      dayGroup(context, items[index - 1]) != group;
                   final isUnread = item['read_at'] == null;
-                  return Panel(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    child: ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      onTap: () => openItem(item),
-                      leading: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Icon(
-                            iconFor(item['event_type'] as String?),
-                            color: isUnread ? green : muted,
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (showHeader)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: index == 0 ? 0 : 12,
+                            bottom: 6,
                           ),
-                          if (isUnread)
-                            Positioned(
-                              right: -2,
-                              top: -2,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: green,
-                                  shape: BoxShape.circle,
+                          child: Text(
+                            group,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: muted,
+                            ),
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Semantics(
+                          label: isUnread
+                              ? tr(context, 'Unread notification', 'വായിക്കാത്ത അറിയിപ്പ്')
+                              : tr(context, 'Read notification', 'വായിച്ച അറിയിപ്പ്'),
+                          child: Panel(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              onTap: () => openItem(item),
+                              leading: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Icon(
+                                    iconFor(item['event_type'] as String?),
+                                    color: isUnread ? green : muted,
+                                  ),
+                                  if (isUnread)
+                                    Positioned(
+                                      right: -2,
+                                      top: -2,
+                                      child: Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: const BoxDecoration(
+                                          color: green,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              title: Text(
+                                (item['title'] as String?) ?? '',
+                                style: TextStyle(
+                                  fontWeight: isUnread
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
                                 ),
                               ),
+                              subtitle: Text((item['body'] as String?) ?? ''),
                             ),
-                        ],
-                      ),
-                      title: Text(
-                        (item['title'] as String?) ?? '',
-                        style: TextStyle(
-                          fontWeight: isUnread
-                              ? FontWeight.w800
-                              : FontWeight.w600,
+                          ),
                         ),
                       ),
-                      subtitle: Text((item['body'] as String?) ?? ''),
-                    ),
+                    ],
                   );
                 },
               ),

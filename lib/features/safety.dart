@@ -298,9 +298,15 @@ class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
                           decoration: InputDecoration(
                             labelText: tr(
                               context,
-                              'Phone (+91...)',
-                              'ഫോൺ (+91...)',
+                              'Phone number',
+                              'ഫോൺ നമ്പർ',
                             ),
+                            helperText: tr(
+                              context,
+                              'Include country code, e.g. +919876543210',
+                              'കൺട്രി കോഡ് ഉൾപ്പെടുത്തുക, ഉദാ: +919876543210',
+                            ),
+                            helperMaxLines: 2,
                           ),
                         ),
                         const SizedBox(height: 12),

@@ -754,22 +754,35 @@ class _ShellState extends State<Shell> {
                     Chip(label: Text(categoryName(context, key))),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  tr(context, 'Community & safety', 'സമൂഹവും സുരക്ഷയും'),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: muted,
+                  ),
+                ),
+              ),
               Panel(
                 padding: EdgeInsets.zero,
                 child: Column(
                   children: [
-                    ListTile(
-                      leading: const Icon(Icons.shield_outlined),
-                      onTap: contact,
-                      title: Text(
-                        tr(context, 'Trusted contact', 'വിശ്വസ്ത കോൺടാക്റ്റ്'),
+                    // Single unified trusted contacts entry (no duplicate legacy tile when safety_v2 is active).
+                    if (home['safety_v2'] != true)
+                      ListTile(
+                        leading: const Icon(Icons.shield_outlined),
+                        onTap: contact,
+                        title: Text(
+                          tr(context, 'Trusted contact', 'വിശ്വസ്ത കോൺടാക്റ്റ്'),
+                        ),
+                        subtitle: home['contact'] == null
+                            ? null
+                            : Text(home['contact']['name'] as String),
+                        trailing: const Icon(Icons.chevron_right),
                       ),
-                      subtitle: home['contact'] == null
-                          ? null
-                          : Text(home['contact']['name'] as String),
-                      trailing: const Icon(Icons.chevron_right),
-                    ),
                     ListTile(
                       leading: const Icon(Icons.policy_outlined),
                       title: Text(
