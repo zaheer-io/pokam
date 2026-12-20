@@ -468,4 +468,20 @@ void main() {
     final conns = await repo.run('connections');
     expect(rows(conns['connections']), isEmpty);
   });
+
+  testWidgets('CreatePlan 4-step wizard advances from What to When & where', (
+    tester,
+  ) async {
+    final repo = DemoRepository(prefs);
+    await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Step 1/4'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Sunset chai');
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Step 2/4'), findsOneWidget);
+    expect(find.text('Pick area on map'), findsOneWidget);
+  });
 }

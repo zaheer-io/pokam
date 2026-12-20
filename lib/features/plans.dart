@@ -62,6 +62,7 @@ class _CreatePlanState extends State<CreatePlan> {
   bool get approval => planType == 'closed';
   bool get women => eligibility == 'women_only';
   bool busy = false;
+  int step = 0;
   late int spots = (widget.existing?['max_spots'] as int?) ?? 4;
   late int minParticipants =
       ((widget.existing?['min_participants'] as int?) ?? 2).clamp(2, spots);
@@ -138,87 +139,122 @@ class _CreatePlanState extends State<CreatePlan> {
     }
   }
 
-  Future<void> submit() async {
-    if (!form.currentState!.validate()) return;
-    await guard(context, () async {
-      final now = DateTime.now();
-      if (!start.isAfter(now)) {
-        throw StateError(
+  bool get _isDirty =>
+      title.text.trim().isNotEmpty ||
+      area.text.trim().isNotEmpty ||
+      place.text.trim().isNotEmpty ||
+      description.text.trim().isNotEmpty;
+
+  Future<void> handleBack() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (step > 0) {
+      setState(() => step--);
+      return;
+    }
+    if (!_isDirty || editing) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(tr(ctx, 'Discard this draft?', 'ഡ്രാഫ്റ്റ് ഉപേക്ഷിക്കണോ?')),
+        content: Text(
           tr(
-            context,
-            'Choose a start time in the future.',
-            'ഭാവിയിലെ ഒരു സമയം തിരഞ്ഞെടുക്കുക.',
-          ),
-        );
-      }
-      if (point == null) {
-        throw StateError(
-          tr(
-            context,
-            'Choose an approximate area pin.',
-            'ഏകദേശ സ്ഥലം തിരഞ്ഞെടുക്കുക.',
-          ),
-        );
-      }
-      final publish = await showModalBottomSheet<bool>(
-        context: context,
-        showDragHandle: true,
-        isScrollControlled: true,
-        builder: (sheet) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  tr(sheet, 'Review your plan', 'പ്ലാൻ പരിശോധിക്കുക'),
-                  style: Theme.of(sheet).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  title.text.trim(),
-                  style: const TextStyle(
-                    fontSize: 23,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(categories[category]!.$3),
-                  title: Text(categoryName(sheet, category)),
-                  subtitle: Text(planTime(sheet, start)),
-                ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.place_outlined),
-                  title: Text(area.text.trim()),
-                  subtitle: Text(place.text.trim()),
-                ),
-                Text(
-                  '${planType == 'closed' ? tr(sheet, 'Closed Plan (Approval required)', 'ക്ലോസ്ഡ് പ്ലാൻ') : tr(sheet, 'Open Plan (Join directly)', 'ഓപ്പൺ പ്ലാൻ')} · '
-                  '${capacityUnlimited ? tr(sheet, 'Unlimited spots', 'പരിധിയില്ലാത്ത അംഗങ്ങൾ') : '$spots ${tr(sheet, 'spots', 'ഇടങ്ങൾ')}'}',
-                ),
-                if (women) Text(tr(sheet, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
-                const SizedBox(height: 14),
-                FilledButton(
-                  onPressed: () => Navigator.pop(sheet, true),
-                  child: Text(
-                    editing
-                        ? tr(sheet, 'Save changes', 'മാറ്റങ്ങൾ സംരക്ഷിക്കുക')
-                        : tr(sheet, 'Post plan', 'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക'),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(sheet, false),
-                  child: Text(tr(sheet, 'Keep editing', 'തിരുത്തൽ തുടരുക')),
-                ),
-              ],
-            ),
+            ctx,
+            'Your unsaved plan details will be lost.',
+            'സംരക്ഷിക്കാത്ത പ്ലാൻ വിവരങ്ങൾ നഷ്ടപ്പെടും.',
           ),
         ),
-      );
-      if (publish != true || !mounted) return;
-      setState(() => busy = true);
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tr(ctx, 'Keep editing', 'തിരുത്തൽ തുടരുക')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tr(ctx, 'Discard', 'ഉപേക്ഷിക്കുക')),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.pop(context);
+  }
+
+  void nextStep() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (step == 0) {
+      if (title.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(context, 'Enter a plan title.', 'പ്ലാനിന്റെ പേര് നൽകുക.'),
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() => step = 1);
+      return;
+    }
+    if (step == 1) {
+      final now = DateTime.now();
+      if (!start.isAfter(now)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Choose a start time in the future.',
+                'ഭാവിയിലെ ഒരു സമയം തിരഞ്ഞെടുക്കുക.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      if (area.text.trim().isEmpty || place.text.trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Enter both the public area and exact meeting place.',
+                'പൊതു പ്രദേശവും കൃത്യമായ സ്ഥലവും നൽകുക.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      if (point == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tr(
+                context,
+                'Pick an area on the map.',
+                'മാപ്പിൽ ഒരു പ്രദേശം തിരഞ്ഞെടുക്കുക.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() => step = 2);
+      return;
+    }
+    if (step == 2) {
+      setState(() => step = 3);
+      return;
+    }
+    publishNow();
+  }
+
+  Future<void> publishNow() async {
+    if (busy) return;
+    setState(() => busy = true);
+    await guard(context, () async {
       final payload = {
         if (editing) 'plan_id': widget.existing!['id'],
         'title': title.text.trim(),
@@ -266,418 +302,470 @@ class _CreatePlanState extends State<CreatePlan> {
     if (mounted) setState(() => busy = false);
   }
 
-  Widget field(TextEditingController controller, String label, int length) =>
-      TextFormField(
-        controller: controller,
-        maxLength: length,
-        decoration: InputDecoration(labelText: label),
-        validator: (value) => value?.trim().isNotEmpty == true
-            ? null
-            : tr(context, 'Required', 'ആവശ്യമാണ്'),
-      );
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: SecondaryAppBar(
-      isModal: !editing,
-      title: editing
-          ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
-          : tr(context, 'Create a plan', 'പ്ലാൻ ഉണ്ടാക്കുക'),
-    ),
-    body: Form(
-      key: form,
-      child: Content(
-        children: [
-          field(title, tr(context, 'Plan title', 'പ്ലാനിന്റെ പേര്'), 80),
-          TextFormField(
-            controller: description,
-            maxLength: 400,
-            maxLines: 2,
-            decoration: InputDecoration(
-              labelText: tr(
-                context,
-                'Short description (optional)',
-                'ചെറിയ വിവരണം (നിർബന്ധമില്ല)',
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+  Widget build(BuildContext context) {
+    final stepTitles = [
+      tr(context, 'What', 'എന്ത്'),
+      tr(context, 'When & where', 'എപ്പോൾ, എവിടെ'),
+      tr(context, 'Who can join', 'ആർക്ക് ചേരാം'),
+      tr(context, 'Review', 'പരിശോധിക്കുക'),
+    ];
+    final end = start.add(Duration(minutes: durationMinutes));
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) handleBack();
+      },
+      child: Scaffold(
+        appBar: SecondaryAppBar(
+          isModal: !editing && step == 0,
+          title: editing
+              ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
+              : '${tr(context, 'Step', 'ഘട്ടം')} ${step + 1}/4 · ${stepTitles[step]}',
+          onBack: handleBack,
+        ),
+        body: Form(
+          key: form,
+          child: Column(
             children: [
-              for (final key in categories.keys)
-                ChoiceChip(
-                  label: Text(categoryName(context, key)),
-                  avatar: Icon(categories[key]!.$3, size: 16),
-                  selected: category == key,
-                  onSelected: (_) => setState(() => category = key),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Text(
-            tr(context, 'Meeting place', 'കൂടുന്ന സ്ഥലം'),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 10),
-          field(area, tr(context, 'Public area', 'പൊതുവായ പ്രദേശം'), 80),
-          field(
-            place,
-            tr(context, 'Exact public meeting place', 'കൃത്യമായ പൊതുസ്ഥലം'),
-            150,
-          ),
-          Text(
-            tr(
-              context,
-              'Choose a populated public place (cafe, park, turf). Avoid private homes for first-time meetups.',
-              'ജനസാന്നിധ്യമുള്ള പൊതുസ്ഥലം തിരഞ്ഞെടുക്കുക. സ്വകാര്യ വീടുകൾ ഒഴിവാക്കുക.',
-            ),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            tr(
-              context,
-              'Tap the map to choose an approximate area. The exact place is visible to approved members.',
-              'ഏകദേശ പ്രദേശം തിരഞ്ഞെടുക്കാൻ മാപ്പിൽ തൊടുക. കൃത്യമായ സ്ഥലം അംഗീകൃത അംഗങ്ങൾക്ക് കാണാം.',
-            ),
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () async {
-              final picked = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => LocationPickerScreen(
-                    titleEn: 'Pick meeting area',
-                    titleMl: 'കൂടുന്ന പ്രദേശം തിരഞ്ഞെടുക്കുക',
-                  ),
-                ),
-              );
-              if (picked != null && mounted) {
-                setState(() {
-                  point = (lat: picked.lat, lng: picked.lng);
-                  if (area.text.trim().isEmpty) {
-                    area.text = picked.displayName;
-                  }
-                });
-              }
-            },
-            icon: const Icon(Icons.search_rounded),
-            label: Text(
-              tr(
-                context,
-                'Search place or cafe on map',
-                'മാപ്പിൽ സ്ഥലം അല്ലെങ്കിൽ കഫേ തിരയുക',
+              LinearProgressIndicator(
+                value: (step + 1) / 4,
+                minHeight: 3,
+                backgroundColor: line,
+                color: green,
               ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          AreaMap(
-            point: point,
-            select: (value) => setState(() => point = value),
-          ),
-          const SizedBox(height: 14),
-          Panel(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.schedule),
-                  title: Text(tr(context, 'Starts', 'തുടക്കം')),
-                  subtitle: Text(planTime(context, start)),
-                  trailing: const Icon(Icons.edit_calendar_outlined),
-                  onTap: chooseTime,
-                ),
-                ListTile(
-                  leading: const Icon(Icons.timelapse_outlined),
-                  title: Text(tr(context, 'Duration', 'സമയദൈർഘ്യം')),
-                  subtitle: Text(
-                    '$durationMinutes ${tr(context, 'min', 'മിനിറ്റ്')}',
-                  ),
-                  trailing: DropdownButton<int>(
-                    value: [30, 60, 90, 120, 180].contains(durationMinutes)
-                        ? durationMinutes
-                        : 90,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      for (final mins in const [30, 60, 90, 120, 180])
-                        DropdownMenuItem(
-                          value: mins,
-                          child: Text('$mins ${tr(context, 'min', 'മിനിറ്റ്')}'),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() => durationMinutes = value);
-                      }
-                    },
-                  ),
-                ),
-                SwitchListTile(
-                  value: capacityUnlimited,
-                  onChanged: (value) =>
-                      setState(() => capacityUnlimited = value),
-                  title: Text(
-                    tr(
-                      context,
-                      'Unlimited participants',
-                      'പരിധിയില്ലാത്ത അംഗങ്ങൾ',
-                    ),
-                  ),
-                  subtitle: Text(
-                    tr(
-                      context,
-                      'Turn off to set a fixed max count',
-                      'നിശ്ചിത എണ്ണം നിശ്ചയിക്കാൻ ഓഫ് ചെയ്യുക',
-                    ),
-                  ),
-                ),
-                if (!capacityUnlimited)
-                  ListTile(
-                    leading: const Icon(Icons.group_outlined),
-                    title: Text(
-                      tr(context, 'Max participants', 'പരമാവധി അംഗങ്ങൾ'),
-                    ),
-                    subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
-                          onPressed: spots <= minAllowedSpots
-                              ? null
-                              : () => setState(() {
-                                  spots--;
-                                  if (minParticipants > spots) {
-                                    minParticipants = spots;
-                                  }
-                                }),
-                          icon: const Icon(Icons.remove),
-                        ),
-                        Text('$spots'),
-                        IconButton(
-                          tooltip: tr(context, 'More spots', 'കൂട്ടുക'),
-                          onPressed: spots >= 500
-                              ? null
-                              : () => setState(() => spots++),
-                          icon: const Icon(Icons.add),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (!capacityUnlimited)
-                  ListTile(
-                    leading: const Icon(Icons.people_outline),
-                    title: Text(
-                      tr(context, 'Minimum participants', 'കുറഞ്ഞ അംഗങ്ങൾ'),
-                    ),
-                    subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: tr(context, 'Fewer minimum', 'കുറയ്ക്കുക'),
-                          onPressed: minParticipants <= 2
-                              ? null
-                              : () => setState(() => minParticipants--),
-                          icon: const Icon(Icons.remove),
-                        ),
-                        Text('$minParticipants'),
-                        IconButton(
-                          tooltip: tr(context, 'More minimum', 'കൂട്ടുക'),
-                          onPressed: minParticipants >= spots
-                              ? null
-                              : () => setState(() => minParticipants++),
-                          icon: const Icon(Icons.add),
-                        ),
-                      ],
-                    ),
-                  ),
-                const Divider(height: 12),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+              Expanded(
+                child: Content(
+                  children: [
+                    if (step == 0) ...[
                       Text(
-                        tr(context, 'Participation type', 'പങ്കാളിത്ത രീതി'),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        tr(context, 'Choose an activity', 'ഒരു ആക്റ്റിവിറ്റി തിരഞ്ഞെടുക്കുക'),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
+                        runSpacing: 6,
                         children: [
-                          ChoiceChip(
-                            showCheckmark: false,
-                            selected: planType == 'open',
-                            avatar: const Icon(Icons.lock_open_outlined, size: 16),
-                            label: Text(
-                              tr(context, 'Open Plan', 'ഓപ്പൺ പ്ലാൻ'),
+                          for (final key in categories.keys)
+                            ChoiceChip(
+                              showCheckmark: false,
+                              label: Text(categoryName(context, key)),
+                              avatar: Icon(categories[key]!.$3, size: 16),
+                              selected: category == key,
+                              onSelected: (_) => setState(() => category = key),
                             ),
-                            onSelected: (_) =>
-                                setState(() => planType = 'open'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            selected: planType == 'closed',
-                            avatar: const Icon(Icons.lock_outline, size: 16),
-                            label: Text(
-                              tr(context, 'Closed Plan', 'ക്ലോസ്ഡ് പ്ലാൻ'),
-                            ),
-                            onSelected: (_) =>
-                                setState(() => planType = 'closed'),
-                          ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        planType == 'open'
-                            ? tr(
-                                context,
-                                'Eligible people join directly without approval.',
-                                'യോഗ്യതയുള്ളവർക്ക് നേരിട്ട് ചേരാം.',
-                              )
-                            : tr(
-                                context,
-                                'People send a request and you approve or decline.',
-                                'അംഗീകാരത്തിന് ശേഷം മാത്രമേ ചേരാനാകൂ.',
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: title,
+                        maxLength: 80,
+                        decoration: InputDecoration(
+                          labelText: tr(context, 'Plan title', 'പ്ലാനിന്റെ പേര്'),
+                          hintText: tr(
+                            context,
+                            'e.g. Evening chai near Kaloor',
+                            'ഉദാ: കലൂരിൽ വൈകുന്നേരം ചായ',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextFormField(
+                        controller: description,
+                        maxLength: 400,
+                        maxLines: 3,
+                        decoration: InputDecoration(
+                          labelText: tr(
+                            context,
+                            'Short description (optional)',
+                            'ചെറിയ വിവരണം (നിർബന്ധമില്ല)',
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (step == 1) ...[
+                      Panel(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.schedule, color: green),
+                              title: Text(tr(context, 'Starts', 'തുടക്കം')),
+                              subtitle: Text(
+                                '${planTime(context, start)} → ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(end))}',
                               ),
-                        style: const TextStyle(fontSize: 11, color: muted),
-                      ),
-                    ],
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.visibility_outlined),
-                  title: Text(tr(context, 'Visibility', 'ദൃശ്യത')),
-                  trailing: DropdownButton<String>(
-                    value: visibility,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'public',
-                        child: Text(tr(context, 'Public', 'പൊതുവായത്')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'unlisted',
-                        child: Text(tr(context, 'Unlisted', 'ലിങ്ക് മാത്രം')),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => visibility = v);
-                    },
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.diversity_3_outlined),
-                  title: Text(tr(context, 'Eligibility', 'യോഗ്യത')),
-                  trailing: DropdownButton<String>(
-                    value: eligibility,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'everyone',
-                        child: Text(tr(context, 'Everyone', 'എല്ലാവർക്കും')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'women_only',
-                        child: Text(
-                          tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം'),
+                              trailing: const Icon(Icons.edit_calendar_outlined),
+                              onTap: chooseTime,
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.timelapse_outlined),
+                              title: Text(tr(context, 'Duration', 'സമയദൈർഘ്യം')),
+                              trailing: DropdownButton<int>(
+                                value: [30, 60, 90, 120, 180].contains(durationMinutes)
+                                    ? durationMinutes
+                                    : 90,
+                                underline: const SizedBox.shrink(),
+                                items: [
+                                  for (final mins in const [30, 60, 90, 120, 180])
+                                    DropdownMenuItem(
+                                      value: mins,
+                                      child: Text('$mins ${tr(context, 'min', 'മിനിറ്റ്')}'),
+                                    ),
+                                ],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setState(() => durationMinutes = value);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      DropdownMenuItem(
-                        value: 'adults_only',
-                        child: Text(tr(context, 'Adults (18+)', 'മുതിർന്നവർ (18+)')),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final picked = await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const LocationPickerScreen(
+                                titleEn: 'Pick meeting area',
+                                titleMl: 'കൂടുന്ന പ്രദേശം തിരഞ്ഞെടുക്കുക',
+                              ),
+                            ),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() {
+                              point = (lat: picked.lat, lng: picked.lng);
+                              if (area.text.trim().isEmpty) {
+                                area.text = picked.displayName;
+                              }
+                            });
+                          }
+                        },
+                        icon: const Icon(Icons.map_outlined),
+                        label: Text(
+                          point == null
+                              ? tr(context, 'Pick area on map', 'മാപ്പിൽ സ്ഥലം തിരഞ്ഞെടുക്കുക')
+                              : tr(context, 'Change map pin', 'മാപ്പ് പിൻ മാറ്റുക'),
+                        ),
                       ),
-                      DropdownMenuItem(
-                        value: 'youth_only',
-                        child: Text(
-                          tr(context, 'Youth (13–17)', 'യുവാക്കൾ (13–17)'),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: area,
+                        maxLength: 80,
+                        decoration: InputDecoration(
+                          labelText: tr(context, 'Public area (everyone sees)', 'പൊതുവായ പ്രദേശം'),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: place,
+                        maxLength: 150,
+                        decoration: InputDecoration(
+                          labelText: tr(
+                            context,
+                            'Exact public meeting place (members only)',
+                            'കൃത്യമായ പൊതുസ്ഥലം (അംഗങ്ങൾക്ക് മാത്രം)',
+                          ),
+                        ),
+                      ),
+                      Text(
+                        tr(
+                          context,
+                          'Choose a populated public place (cafe, park, turf). Avoid private homes for first-time meetups.',
+                          'ജനസാന്നിധ്യമുള്ള പൊതുസ്ഥലം തിരഞ്ഞെടുക്കുക. സ്വകാര്യ വീടുകൾ ഒഴിവാക്കുക.',
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                    if (step == 2) ...[
+                      Panel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              tr(context, 'Participation type', 'പങ്കാളിത്ത രീതി'),
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                ChoiceChip(
+                                  showCheckmark: false,
+                                  selected: planType == 'open',
+                                  avatar: const Icon(Icons.lock_open_outlined, size: 16),
+                                  label: Text(tr(context, 'Join instantly', 'നേരിട്ട് ചേരാം')),
+                                  onSelected: (_) => setState(() => planType = 'open'),
+                                ),
+                                ChoiceChip(
+                                  showCheckmark: false,
+                                  selected: planType == 'closed',
+                                  avatar: const Icon(Icons.lock_outline, size: 16),
+                                  label: Text(tr(context, 'Request approval', 'അംഗീകാരം വേണം')),
+                                  onSelected: (_) => setState(() => planType = 'closed'),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Panel(
+                        padding: EdgeInsets.zero,
+                        child: Column(
+                          children: [
+                            SwitchListTile(
+                              value: capacityUnlimited,
+                              onChanged: (value) => setState(() => capacityUnlimited = value),
+                              title: Text(tr(context, 'Unlimited participants', 'പരിധിയില്ലാത്ത അംഗങ്ങൾ')),
+                            ),
+                            if (!capacityUnlimited)
+                              ListTile(
+                                leading: const Icon(Icons.group_outlined),
+                                title: Text(tr(context, 'Max participants', 'പരമാവധി അംഗങ്ങൾ')),
+                                subtitle: Text(tr(context, 'Includes you', 'നിങ്ങളുൾപ്പെടെ')),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
+                                      onPressed: spots <= minAllowedSpots
+                                          ? null
+                                          : () => setState(() {
+                                              spots--;
+                                              if (minParticipants > spots) minParticipants = spots;
+                                            }),
+                                      icon: const Icon(Icons.remove),
+                                    ),
+                                    Text('$spots'),
+                                    IconButton(
+                                      tooltip: tr(context, 'More spots', 'കൂട്ടുക'),
+                                      onPressed: spots >= 500
+                                          ? null
+                                          : () => setState(() => spots++),
+                                      icon: const Icon(Icons.add),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (!capacityUnlimited)
+                              ListTile(
+                                leading: const Icon(Icons.people_outline),
+                                title: Text(tr(context, 'Minimum participants', 'കുറഞ്ഞ അംഗങ്ങൾ')),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: tr(context, 'Fewer minimum', 'കുറയ്ക്കുക'),
+                                      onPressed: minParticipants <= 2
+                                          ? null
+                                          : () => setState(() => minParticipants--),
+                                      icon: const Icon(Icons.remove),
+                                    ),
+                                    Text('$minParticipants'),
+                                    IconButton(
+                                      tooltip: tr(context, 'More minimum', 'കൂട്ടുക'),
+                                      onPressed: minParticipants >= spots
+                                          ? null
+                                          : () => setState(() => minParticipants++),
+                                      icon: const Icon(Icons.add),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ListTile(
+                              leading: const Icon(Icons.visibility_outlined),
+                              title: Text(tr(context, 'Visibility', 'ദൃശ്യത')),
+                              trailing: DropdownButton<String>(
+                                value: visibility,
+                                underline: const SizedBox.shrink(),
+                                items: [
+                                  DropdownMenuItem(
+                                    value: 'public',
+                                    child: Text(tr(context, 'Public', 'പൊതുവായത്')),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'unlisted',
+                                    child: Text(tr(context, 'Unlisted', 'ലിങ്ക് മാത്രം')),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => visibility = v);
+                                },
+                              ),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.diversity_3_outlined),
+                              title: Text(tr(context, 'Eligibility', 'യോഗ്യത')),
+                              trailing: DropdownButton<String>(
+                                value: eligibility,
+                                underline: const SizedBox.shrink(),
+                                items: [
+                                  DropdownMenuItem(
+                                    value: 'everyone',
+                                    child: Text(tr(context, 'Everyone', 'എല്ലാവർക്കും')),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'women_only',
+                                    child: Text(tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം')),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'adults_only',
+                                    child: Text(tr(context, 'Adults (18+)', 'മുതിർന്നവർ (18+)')),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'youth_only',
+                                    child: Text(tr(context, 'Youth (13–17)', 'യുവാക്കൾ (13–17)')),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => eligibility = v);
+                                },
+                              ),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.payments_outlined),
+                              title: Text(tr(context, 'Estimated cost', 'ഏകദേശ ചെലവ്')),
+                              trailing: DropdownButton<String>(
+                                value: estimatedCost,
+                                underline: const SizedBox.shrink(),
+                                items: [
+                                  for (final c in const ['free', 'under_100', '100_300', '300_plus'])
+                                    DropdownMenuItem(value: c, child: Text(costLabel(context, c))),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => estimatedCost = v);
+                                },
+                              ),
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.flag_outlined),
+                              title: Text(tr(context, 'Activity level', 'ലെവൽ')),
+                              trailing: DropdownButton<String>(
+                                value: activityLevel,
+                                underline: const SizedBox.shrink(),
+                                items: [
+                                  DropdownMenuItem(
+                                    value: 'beginner',
+                                    child: Text(tr(context, 'Beginner-friendly', 'തുടക്കക്കാർക്ക്')),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'casual',
+                                    child: Text(tr(context, 'Casual', 'സാധാരണ')),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'active',
+                                    child: Text(tr(context, 'Active', 'സജീവം')),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) setState(() => activityLevel = v);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: instructions,
+                        maxLength: 400,
+                        maxLines: 2,
+                        decoration: InputDecoration(
+                          labelText: tr(
+                            context,
+                            'Additional instructions (optional)',
+                            'കൂടുതൽ നിർദ്ദേശങ്ങൾ (നിർബന്ധമില്ല)',
+                          ),
                         ),
                       ),
                     ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => eligibility = v);
-                    },
-                  ),
+                    if (step == 3) ...[
+                      Text(
+                        tr(context, 'Public preview (everyone sees)', 'പൊതു പ്രിവ്യൂ'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Panel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    title.text.trim(),
+                                    style: Theme.of(context).textTheme.titleLarge,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => setState(() => step = 0),
+                                  child: Text(tr(context, 'Edit', 'തിരുത്തുക')),
+                                ),
+                              ],
+                            ),
+                            Text('${categoryName(context, category)} · ${area.text.trim()}'),
+                            Text('${planTime(context, start)} · $durationMinutes ${tr(context, 'min', 'മിനിറ്റ്')}'),
+                            Text(
+                              '${planType == 'closed' ? tr(context, 'Approval required', 'അംഗീകാരം വേണം') : tr(context, 'Open plan', 'ഓപ്പൺ')} · '
+                              '${capacityUnlimited ? tr(context, 'Unlimited', 'പരിധിയില്ല') : '$spots ${tr(context, 'spots', 'ഇടങ്ങൾ')}'} · '
+                              '${costLabel(context, estimatedCost)}',
+                              style: const TextStyle(color: muted, fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        tr(context, 'Approved members only', 'അംഗീകൃത അംഗങ്ങൾക്ക് മാത്രം'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: muted),
+                      ),
+                      const SizedBox(height: 6),
+                      Panel(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.lock_outline, color: green),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(place.text.trim())),
+                            TextButton(
+                              onPressed: () => setState(() => step = 1),
+                              child: Text(tr(context, 'Edit', 'തിരുത്തുക')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: TextFormField(
-                    controller: instructions,
-                    maxLength: 400,
-                    maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: tr(
-                        context,
-                        'Additional instructions (optional)',
-                        'കൂടുതൽ നിർദ്ദേശങ്ങൾ (നിർബന്ധമില്ല)',
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: busy ? null : nextStep,
+                      child: Text(
+                        step < 3
+                            ? tr(context, 'Continue', 'തുടരുക')
+                            : editing
+                            ? tr(context, 'Save changes', 'മാറ്റങ്ങൾ സംരക്ഷിക്കുക')
+                            : tr(context, 'Publish plan', 'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക'),
                       ),
                     ),
                   ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.payments_outlined),
-                  title: Text(tr(context, 'Estimated cost', 'ഏകദേശ ചെലവ്')),
-                  trailing: DropdownButton<String>(
-                    value: estimatedCost,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      for (final c in const [
-                        'free',
-                        'under_100',
-                        '100_300',
-                        '300_plus',
-                      ])
-                        DropdownMenuItem(
-                          value: c,
-                          child: Text(costLabel(context, c)),
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => estimatedCost = v);
-                    },
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.flag_outlined),
-                  title: Text(tr(context, 'Activity level', 'ലെവൽ')),
-                  trailing: DropdownButton<String>(
-                    value: activityLevel,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(
-                        value: 'beginner',
-                        child: Text(tr(context, 'Beginner-friendly', 'തുടക്കക്കാർക്ക്')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'casual',
-                        child: Text(tr(context, 'Casual', 'സാധാരണ')),
-                      ),
-                      DropdownMenuItem(
-                        value: 'active',
-                        child: Text(tr(context, 'Active', 'സജീവം')),
-                      ),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => activityLevel = v);
-                    },
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: busy ? null : submit,
-            child: Text(tr(context, 'Review plan', 'പ്ലാൻ പരിശോധിക്കുക')),
-          ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class PlanDetail extends StatefulWidget {

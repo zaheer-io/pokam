@@ -331,3 +331,21 @@ In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by d
 ### Verified
 - `flutter analyze` → **No issues found!**
 - `flutter test` → **21/21 tests passed**
+
+---
+
+## UI Redesign Phase 3 (P0) — 4-Step `CreatePlan` Wizard & Draft Safety
+
+### What was done
+- **4-Step Wizard (`lib/features/plans.dart`):**
+  - Replaced the long continuous `CreatePlan` form with 4 focused steps + progress bar + single sticky bottom primary CTA:
+    1. **What:** Category chips, title, optional description.
+    2. **When & where:** Start time + computed end time, single duration picker, dedicated **`Pick area on map`** button (no embedded map clutter), public area & private exact meeting place, public-venue safety prompt.
+    3. **Who can join:** **Join instantly** / **Request approval** cards, Visibility, Eligibility, Unlimited toggle or fixed Min/Max counters, Cost, Activity level, and Additional instructions.
+    4. **Review:** Separate **Public preview** & **Approved members only** cards with direct `Edit` links back to each step.
+- **Safety:** Added `PopScope` dirty-exit confirmation (`Discard` / `Keep editing`) and `if (busy) return;` double-tap publish guard.
+- **Tests (`test/widget_test.dart`):** Added widget test verifying `Step 1/4` → `Step 2/4` transition and dedicated map picker button (22/22 passing).
+
+### Verified
+- `flutter analyze` → **No issues found!**
+- `flutter test` → **22/22 tests passed**
