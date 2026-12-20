@@ -3,3 +3,7 @@ project_id = "pokam"
 [functions.account]
 # The function validates the caller's access token with Supabase Auth.
 verify_jwt = false
+
+[functions.notify]
+# The function validates the caller using the x-dispatch-secret header.
+verify_jwt = false

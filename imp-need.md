@@ -234,3 +234,38 @@ This file tracks **what has been implemented** in each phase and **what is neede
 - [x] Applied `20261220001000_checkin_and_sharing.sql` to Supabase.
 - [ ] Apply `supabase/migrations/20261220001100_feedback_and_connections.sql` to Supabase.
 - [ ] Review all Malayalam copy across new screens with a fluent speaker before public launch.
+
+---
+
+## Phase 11 — Complete Firebase Cloud Messaging (FCM HTTP v1) Integration
+
+### What was done
+- **Credential security:** Added `*firebase-adminsdk*.json`, `*service-account*.json`, `google-services.json`, `/android/app/google-services.json`, and `GoogleService-Info.plist` to `.gitignore` and copied `google-services.json` to `android/app/google-services.json` (never committed to Git).
+- **Edge Function (`supabase/functions/notify/index.ts`):**
+  - Replaced placeholder with full Google OAuth 2.0 JWT bearer exchange (`RS256` via Web Crypto `crypto.subtle`) using `FCM_SERVICE_ACCOUNT_JSON`.
+  - Added short-lived in-memory OAuth access token cache (60s refresh margin).
+  - Integrated FCM HTTP v1 API (`messages:send`) with lock-screen-safe payloads (`title`, `body`, `event_type`, `plan_id` only).
+  - Quiet hours now **defer** non-urgent alerts back to `pending` instead of discarding them.
+  - Revokes invalid/expired tokens (`pokam_revoke_invalid_token`), retries transient `429`/`5xx`/network errors (`pending`), and tracks `sent` / `deferred` / `retried` / `skipped` / `revoked_tokens`.
+- **Gateway auth (`supabase/config.toml`):** Added `[functions.notify]` with `verify_jwt = false` (protected by `x-dispatch-secret`).
+- **Flutter & Android:**
+  - Added `firebase_core` (`5.3.0`) and `firebase_messaging` (`17.2.0`).
+  - Created `lib/core/push_service.dart` (initialization, permission request, `register()` + `onRegistered` token sync, token revocation on sign-out, foreground SnackBar with **Open**, background & terminated tap navigation to `plan_id` / Activity tab).
+  - Wired `PushService` into `lib/main.dart`.
+  - Conditionally applied `com.google.gms.google-services` in `android/app/build.gradle.kts` (`4.4.4` in `android/settings.gradle.kts`).
+  - Added `POST_NOTIFICATIONS` permission and `pokam_updates` default notification channel in `android/app/src/main/AndroidManifest.xml`.
+- **Secrets verified (names only):** `FCM_SERVICE_ACCOUNT_JSON` and `NOTIFY_DISPATCH_SECRET` are already set in Supabase Edge Function secrets.
+
+### Verified
+- `flutter analyze` → **No issues found! (1.0s)**
+- `flutter test` → **20/20 tests passed**
+- `git status` verified zero credential JSON files staged or committed.
+
+### Needed from your side
+- [x] Applied `20261220001100_feedback_and_connections.sql` to Supabase.
+- [ ] Deploy `notify` with server-side bundling (CLI requested explicit consent for production deploy):
+  ```sh
+  npx -y supabase functions deploy notify --use-api --no-verify-jwt
+  ```
+- [ ] Rebuild & install Android app (`flutter build apk --release` or `flutter run`) and test a real notification workflow (join request → inbox → `notify` POST with `x-dispatch-secret`) on a physical Android device **before** enabling the production `pg_cron` schedule.
+- [ ] Delete the root copy of `pokam-8bb0b-firebase-adminsdk-fbsvc-d020c67dfd.json` once you no longer need it locally (it is already stored in Supabase secrets).

@@ -11,6 +11,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'core/push_service.dart';
 import 'core/ui.dart';
 import 'data/repository.dart';
 import 'features/account.dart';
@@ -59,6 +60,7 @@ class _LaunchState extends State<_Launch> {
           ? config['SUPABASE_PUBLISHABLE_KEY'] as String
           : customKey,
     );
+    await PushService.instance.initialize();
     return PokamApp(
       prefs: prefs,
       repo: SupabaseRepository(Supabase.instance.client),
@@ -231,6 +233,49 @@ class _ShellState extends State<Shell> {
           moderation = null;
         }
       });
+      if (signedIn && data['profile'] != null) {
+        unawaited(
+          PushService.instance.bind(
+            repo: widget.repo,
+            onForeground: (title, body, planId) {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(body.isEmpty ? title : '$title: $body'),
+                  action: planId == null
+                      ? null
+                      : SnackBarAction(
+                          label: tr(context, 'Open', 'തുറക്കുക'),
+                          onPressed: () {
+                            final target = rows(home['plans'])
+                                .where((p) => p['id'] == planId)
+                                .firstOrNull;
+                            if (target != null) {
+                              open(target);
+                            } else {
+                              setState(() => selected = 3);
+                            }
+                          },
+                        ),
+                ),
+              );
+            },
+            onOpenPlan: (planId) {
+              if (!mounted) return;
+              final target = planId == null
+                  ? null
+                  : rows(home['plans'])
+                        .where((p) => p['id'] == planId)
+                        .firstOrNull;
+              if (target != null) {
+                open(target);
+              } else {
+                setState(() => selected = 3);
+              }
+            },
+          ),
+        );
+      }
     } catch (failure) {
       if (mounted && generation == refreshGeneration) {
         setState(() {
@@ -862,6 +907,7 @@ class _ShellState extends State<Shell> {
                     ListTile(
                       leading: const Icon(Icons.logout_rounded),
                       onTap: () => guard(context, () async {
+                        await PushService.instance.revoke(widget.repo);
                         await widget.repo.signOut();
                         selected = 0;
                         await refresh();
