@@ -487,8 +487,8 @@ class _ShellState extends State<Shell> {
         'hosted' => plan['member_status'] == 'host',
         'pending' =>
           plan['member_status'] == 'requested' ||
-              plan['invited'] == true ||
               plan['waitlist_status'] != null,
+        'invites' => plan['invited'] == true,
         'past' => !upcoming,
         _ => true,
       };
@@ -590,19 +590,65 @@ class _ShellState extends State<Shell> {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
-                      for (final tab in const [
-                        ('all', 'All', 'എല്ലാം'),
-                        ('upcoming', 'Upcoming', 'വരാനിരിക്കുന്നവ'),
-                        ('hosted', 'Hosted', 'ഹോസ്റ്റ്'),
-                        ('pending', 'Pending', 'കാത്തിരിക്കുന്നു'),
-                        ('past', 'Past', 'കഴിഞ്ഞവ'),
+                      for (final tab in [
+                        ('all', 'All', 'എല്ലാം', mineAll.length),
+                        (
+                          'upcoming',
+                          'Upcoming',
+                          'വരാനിരിക്കുന്നവ',
+                          mineAll
+                              .where(
+                                (p) =>
+                                    starts(p).isAfter(now) &&
+                                    p['member_status'] == 'approved',
+                              )
+                              .length,
+                        ),
+                        (
+                          'hosted',
+                          'Hosted',
+                          'ഹോസ്റ്റ്',
+                          mineAll
+                              .where((p) => p['member_status'] == 'host')
+                              .length,
+                        ),
+                        (
+                          'pending',
+                          'Pending',
+                          'കാത്തിരിക്കുന്നു',
+                          mineAll
+                              .where(
+                                (p) =>
+                                    p['member_status'] == 'requested' ||
+                                    p['waitlist_status'] != null,
+                              )
+                              .length,
+                        ),
+                        (
+                          'invites',
+                          'Invites',
+                          'ക്ഷണങ്ങൾ',
+                          mineAll.where((p) => p['invited'] == true).length,
+                        ),
+                        (
+                          'past',
+                          'Past',
+                          'കഴിഞ്ഞവ',
+                          mineAll
+                              .where((p) => !starts(p).isAfter(now))
+                              .length,
+                        ),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
                             showCheckmark: false,
                             selected: myPlansTab == tab.$1,
-                            label: Text(tr(context, tab.$2, tab.$3)),
+                            label: Text(
+                              tab.$4 > 0
+                                  ? '${tr(context, tab.$2, tab.$3)} (${tab.$4})'
+                                  : tr(context, tab.$2, tab.$3),
+                            ),
                             onSelected: (_) =>
                                 setState(() => myPlansTab = tab.$1),
                           ),

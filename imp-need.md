@@ -349,3 +349,16 @@ In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by d
 ### Verified
 - `flutter analyze` → **No issues found!**
 - `flutter test` → **22/22 tests passed**
+
+---
+
+## UI Redesign Phase 4 (P1) — `PlanDetail` Summary Header, `PlanChat` Starters & `Invites` Tab
+
+### What was done
+- **`PlanDetail` (`lib/features/plans.dart`):** Replaced the repeated tappable `PlanCard` inside its own detail view with a dedicated non-tappable summary header (category badge, real headline title, Open / Approval required label, schedule + duration, attendance, cost).
+- **`PlanChat` (`lib/features/plans.dart`):** Replaced generic closure text with the actual computed closure date/time (`starts_at + 24h`) and added selectable first-message starter chips (*"Hey everyone!"*, *"On my way!"*, *"See you at the entrance"*) that fill the composer draft.
+- **`My plans` (`lib/main.dart`):** Added the dedicated **`Invites`** filter tab separated from `Pending` requests, with live counts on all tabs (`All`, `Upcoming`, `Hosted`, `Pending`, `Invites`, `Past`).
+
+### Verified
+- `flutter analyze` → **No issues found!**
+- `flutter test` → **22/22 tests passed**

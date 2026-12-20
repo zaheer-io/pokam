@@ -1057,10 +1057,67 @@ class _PlanDetailState extends State<PlanDetail> {
         ],
       ),
       body: RefreshIndicator(
+        displacement: 28,
         onRefresh: reload,
         child: Content(
           children: [
-            PlanCard(plan: plan, tap: () {}),
+            // Dedicated non-tappable summary header (no repeated PlanCard).
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: categories[plan['category']]!.$4,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          categories[plan['category']]!.$3,
+                          color: ink,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${categoryName(context, plan['category'] as String).toUpperCase()} · ${isClosedPlan ? tr(context, 'Approval required', 'അംഗീകാരം വേണം') : tr(context, 'Open plan', 'ഓപ്പൺ')}',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: green,
+                              ),
+                            ),
+                            Text(
+                              plan['title'] as String,
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '${planTime(context, start)} · ${plan['duration_minutes'] ?? 90} ${tr(context, 'min', 'മിനിറ്റ്')}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    isUnlimited
+                        ? '${plan['joined']} ${tr(context, 'joined · Unlimited', 'ചേർന്നു · പരിധിയില്ല')} · ${costLabel(context, plan['estimated_cost'] as String?)}'
+                        : '${plan['joined']} ${tr(context, 'of', '/')} ${plan['max_spots']} ${tr(context, 'joined', 'ചേർന്നു')} · ${costLabel(context, plan['estimated_cost'] as String?)}',
+                    style: const TextStyle(color: muted, fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
             Panel(
               child: Column(
@@ -1982,15 +2039,12 @@ class _PlanChatState extends State<PlanChat> {
           Container(
             width: double.infinity,
             color: lime,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             child: Text(
               closed
                   ? tr(context, 'Chat closed', 'ചാറ്റ് അടച്ചു')
-                  : tr(
-                      context,
-                      'Chat closes 24 hours after the plan starts.',
-                      'പ്ലാൻ തുടങ്ങി 24 മണിക്കൂറിന് ശേഷം ചാറ്റ് അടയ്ക്കും.',
-                    ),
+                  : '${tr(context, 'Chat closes', 'ചാറ്റ് അടയ്ക്കുന്നത്')}: ${planTime(context, starts(widget.plan).add(const Duration(hours: 24)))}',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
             ),
           ),
           if (error != null)
@@ -1999,14 +2053,43 @@ class _PlanChatState extends State<PlanChat> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (messages.isEmpty && error == null && !closed)
-                  Text(
-                    tr(
-                      context,
-                      'Say hello to the group.',
-                      'ഗ്രൂപ്പിൽ ഹലോ പറയുക.',
+                if (messages.isEmpty && error == null && !closed) ...[
+                  Panel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr(
+                            context,
+                            'Break the ice with the group.',
+                            'ഗ്രൂപ്പിൽ ആദ്യ സന്ദേശം അയയ്ക്കുക.',
+                          ),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final greeting in [
+                              tr(context, 'Hey everyone!', 'ഹലോ എല്ലാവർക്കും!'),
+                              tr(context, 'On my way!', 'ഞാൻ വരുന്ന വഴിയിലാണ്'),
+                              tr(
+                                context,
+                                'See you at the entrance',
+                                'പ്രവേശന കവാടത്തിൽ കാണാം',
+                              ),
+                            ])
+                              ActionChip(
+                                label: Text(greeting),
+                                onPressed: () => composer.text = greeting,
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
+                ],
                 if (!closed)
                   for (final message in messages)
                     Align(
