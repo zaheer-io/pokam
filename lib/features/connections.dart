@@ -48,8 +48,8 @@ class _ConnectionsScreenState extends State<ConnectionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'Connections', 'പരിചയക്കാർ')),
+      appBar: SecondaryAppBar(
+        title: tr(context, 'Connections', 'പരിചയക്കാർ'),
       ),
       body: RefreshIndicator(
         onRefresh: load,

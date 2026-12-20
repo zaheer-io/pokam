@@ -106,8 +106,8 @@ class _SmartAvailabilityScreenState extends State<SmartAvailabilityScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, "I'm Free Now", 'ഞാൻ ഇപ്പോൾ ഒഴിവാണ്')),
+      appBar: SecondaryAppBar(
+        title: tr(context, "I'm Free Now", 'ഞാൻ ഇപ്പോൾ ഒഴിവാണ്'),
       ),
       body: RefreshIndicator(
         onRefresh: loadMatches,

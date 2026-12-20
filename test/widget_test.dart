@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pokam/core/ui.dart';
 import 'package:pokam/data/repository.dart';
 import 'package:pokam/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -247,14 +248,37 @@ void main() {
     },
   );
 
-  testWidgets('Discover header opens Notifications inbox', (tester) async {
+  testWidgets('Activity tab opens inbox without duplicate header bell', (
+    tester,
+  ) async {
     final repo = DemoRepository(prefs);
     await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Notifications'));
+    expect(find.byTooltip('Notifications'), findsNothing);
+    await tester.tap(find.text('Activity'));
     await tester.pumpAndSettle();
-    expect(find.text('Notifications'), findsOneWidget);
     expect(find.textContaining('No notifications yet'), findsOneWidget);
+  });
+
+  testWidgets('SecondaryAppBar shows Back arrow and invokes fallback with no parent', (
+    tester,
+  ) async {
+    var fallbackCalled = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: SecondaryAppBar(
+            title: 'Plan details',
+            onFallback: () => fallbackCalled = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(fallbackCalled, isTrue);
   });
 
   test(

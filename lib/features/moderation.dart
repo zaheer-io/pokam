@@ -79,7 +79,7 @@ class _ModerationState extends State<Moderation> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(tr(context, 'Moderation', 'മോഡറേഷൻ'))),
+    appBar: SecondaryAppBar(title: tr(context, 'Moderation', 'മോഡറേഷൻ')),
     body: Content(
       children: [
         if (queue['allowed'] != true)

@@ -8,9 +8,11 @@ class NotificationsInbox extends StatefulWidget {
     super.key,
     required this.repo,
     this.openPlan,
+    this.isRootTab = false,
   });
   final PokamRepository repo;
   final ValueChanged<String>? openPlan;
+  final bool isRootTab;
 
   @override
   State<NotificationsInbox> createState() => _NotificationsInboxState();
@@ -94,16 +96,28 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
   Widget build(BuildContext context) {
     final unread = items.where((i) => i['read_at'] == null).length;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'Notifications', 'അറിയിപ്പുകൾ')),
-        actions: [
-          if (unread > 0)
-            TextButton(
-              onPressed: busy ? null : markAllRead,
-              child: Text(tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു')),
+      appBar: widget.isRootTab
+          ? AppBar(
+              automaticallyImplyLeading: false,
+              title: Text(tr(context, 'Activity', 'അറിയിപ്പുകൾ')),
+              actions: [
+                if (unread > 0)
+                  TextButton(
+                    onPressed: busy ? null : markAllRead,
+                    child: Text(tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു')),
+                  ),
+              ],
+            )
+          : SecondaryAppBar(
+              title: tr(context, 'Activity', 'അറിയിപ്പുകൾ'),
+              actions: [
+                if (unread > 0)
+                  TextButton(
+                    onPressed: busy ? null : markAllRead,
+                    child: Text(tr(context, 'Mark all read', 'എല്ലാം വായിച്ചു')),
+                  ),
+              ],
             ),
-        ],
-      ),
       body: RefreshIndicator(
         onRefresh: load,
         child: loading
@@ -270,10 +284,8 @@ class _NotificationPrefsScreenState extends State<NotificationPrefsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          tr(context, 'Notification settings', 'അറിയിപ്പ് ക്രമീകരണങ്ങൾ'),
-        ),
+      appBar: SecondaryAppBar(
+        title: tr(context, 'Notification settings', 'അറിയിപ്പ് ക്രമീകരണങ്ങൾ'),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())

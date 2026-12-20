@@ -493,58 +493,56 @@ class _ShellState extends State<Shell> {
         _ => true,
       };
     }).toList();
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 64,
-        titleSpacing: 20,
-        title: const Brand(),
-        actions: [
-          if (home['notifications_enabled'] == true)
-            IconButton(
-              tooltip: tr(context, 'Notifications', 'അറിയിപ്പുകൾ'),
-              onPressed: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => NotificationsInbox(
-                      repo: widget.repo,
-                      openPlan: (pid) {
-                        final target = rows(home['plans'])
-                            .where((p) => p['id'] == pid)
-                            .firstOrNull;
-                        if (target != null) open(target);
-                      },
+    return PopScope(
+      canPop: selected == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selected != 0) {
+          setState(() => selected = 0);
+        }
+      },
+      child: Scaffold(
+        appBar: selected == 3
+            ? null
+            : AppBar(
+                toolbarHeight: 60,
+                titleSpacing: 16,
+                title: selected == 0
+                    ? const Brand()
+                    : Text(
+                        selected == 1
+                            ? tr(context, 'My plans', 'എന്റെ പ്ലാനുകൾ')
+                            : tr(context, 'Profile', 'പ്രൊഫൈൽ'),
+                      ),
+                actions: [
+                  if (selected == 0)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            color: green,
+                            size: 17,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            ((profile['city'] as String?) ?? '')
+                                    .trim()
+                                    .isNotEmpty
+                                ? (profile['city'] as String).split(',').first
+                                : tr(context, 'Kakkanad', 'കാക്കനാട്'),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              color: muted,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                );
-                await refresh();
-              },
-              icon: Badge(
-                isLabelVisible:
-                    ((home['unread_notifications'] as int?) ?? 0) > 0,
-                label: Text('${home['unread_notifications'] ?? 0}'),
-                child: const Icon(Icons.notifications_outlined),
+                ],
               ),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: 18),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.location_on_outlined, color: green, size: 17),
-                Text(
-                  tr(context, 'Kakkanad, Kochi', 'കാക്കനാട്, കൊച്ചി'),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: muted,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
       body: IndexedStack(
         index: selected,
         children: [
@@ -642,6 +640,7 @@ class _ShellState extends State<Shell> {
           const SizedBox.shrink(),
           NotificationsInbox(
             repo: widget.repo,
+            isRootTab: true,
             openPlan: (pid) {
               final target = rows(home['plans'])
                   .where((p) => p['id'] == pid)
@@ -944,52 +943,70 @@ class _ShellState extends State<Shell> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: selected,
-        backgroundColor: Colors.white,
-        indicatorColor: lime,
-        onDestinationSelected: (index) {
-          if (index == 2) {
-            create();
-            return;
-          }
-          setState(() => selected = index);
-          if (index == 4) {
-            fetchAvatar();
-            fetchModeration();
-          }
-        },
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.explore_outlined),
-            selectedIcon: const Icon(Icons.explore),
-            label: tr(context, 'Discover', 'കണ്ടെത്തുക'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.calendar_today_outlined),
-            selectedIcon: const Icon(Icons.calendar_today),
-            label: tr(context, 'My plans', 'എന്റെ പ്ലാനുകൾ'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.add_circle_outline),
-            label: tr(context, 'Create', 'ഉണ്ടാക്കുക'),
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible:
-                  ((home['unread_notifications'] as int?) ?? 0) > 0,
-              label: Text('${home['unread_notifications'] ?? 0}'),
-              child: const Icon(Icons.notifications_outlined),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: line)),
+        ),
+        child: NavigationBar(
+          selectedIndex: selected,
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          height: 68,
+          indicatorColor: lime,
+          onDestinationSelected: (index) {
+            if (index == 2) {
+              create();
+              return;
+            }
+            setState(() => selected = index);
+            if (index == 4) {
+              fetchAvatar();
+              fetchModeration();
+            }
+          },
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.explore_outlined),
+              selectedIcon: const Icon(Icons.explore),
+              label: tr(context, 'Discover', 'കണ്ടെത്തുക'),
             ),
-            selectedIcon: const Icon(Icons.notifications),
-            label: tr(context, 'Activity', 'അറിയിപ്പുകൾ'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.person_outline_rounded),
-            selectedIcon: const Icon(Icons.person_rounded),
-            label: tr(context, 'Profile', 'പ്രൊഫൈൽ'),
-          ),
-        ],
+            NavigationDestination(
+              icon: const Icon(Icons.calendar_today_outlined),
+              selectedIcon: const Icon(Icons.calendar_today),
+              label: tr(context, 'My plans', 'എന്റെ പ്ലാനുകൾ'),
+            ),
+            NavigationDestination(
+              icon: Container(
+                width: 48,
+                height: 48,
+                decoration: const BoxDecoration(
+                  color: green,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.add_rounded, color: Colors.white),
+              ),
+              label: tr(context, 'Create', 'ഉണ്ടാക്കുക'),
+            ),
+            NavigationDestination(
+              icon: Badge(
+                isLabelVisible:
+                    ((home['unread_notifications'] as int?) ?? 0) > 0,
+                label: Text('${home['unread_notifications'] ?? 0}'),
+                child: const Icon(Icons.notifications_outlined),
+              ),
+              selectedIcon: const Icon(Icons.notifications),
+              label: tr(context, 'Activity', 'അറിയിപ്പുകൾ'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline_rounded),
+              selectedIcon: const Icon(Icons.person_rounded),
+              label: tr(context, 'Profile', 'പ്രൊഫൈൽ'),
+            ),
+          ],
+        ),
+      ),
       ),
     );
   }

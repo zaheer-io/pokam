@@ -278,12 +278,11 @@ class _CreatePlanState extends State<CreatePlan> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        editing
-            ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
-            : tr(context, 'Create a plan', 'പ്ലാൻ ഉണ്ടാക്കുക'),
-      ),
+    appBar: SecondaryAppBar(
+      isModal: !editing,
+      title: editing
+          ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
+          : tr(context, 'Create a plan', 'പ്ലാൻ ഉണ്ടാക്കുക'),
     ),
     body: Form(
       key: form,
@@ -891,8 +890,8 @@ class _PlanDetailState extends State<PlanDetail> {
         plan['plan_type'] == 'closed' || plan['join_mode'] == 'approval';
     final members = rows(plan['members']);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'Plan details', 'പ്ലാൻ വിവരങ്ങൾ')),
+      appBar: SecondaryAppBar(
+        title: tr(context, 'Plan details', 'പ്ലാൻ വിവരങ്ങൾ'),
         actions: [
           IconButton(
             tooltip: tr(context, 'Share plan', 'പ്ലാൻ പങ്കിടുക'),
@@ -1888,7 +1887,7 @@ class _PlanChatState extends State<PlanChat> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.plan['title'] as String)),
+    appBar: SecondaryAppBar(title: widget.plan['title'] as String),
     body: SafeArea(
       child: Column(
         children: [

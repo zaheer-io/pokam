@@ -85,8 +85,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, widget.titleEn, widget.titleMl)),
+      appBar: SecondaryAppBar(
+        title: tr(context, widget.titleEn, widget.titleMl),
         actions: [
           if (widget.allowSkip)
             TextButton(

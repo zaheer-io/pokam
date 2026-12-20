@@ -4,12 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const ink = Color(0xff172d24);
-const green = Color(0xff194d39);
-const cream = Color(0xfff7f6ef);
-const muted = Color(0xff54675b);
-const line = Color(0xffe3e7db);
-const lime = Color(0xffd9ef9f);
+const ink = Color(0xff172e26);
+const green = Color(0xff174b39);
+const cream = Color(0xfff7f7ef);
+const muted = Color(0xff52635b);
+const line = Color(0xffe2e6dd);
+const lime = Color(0xffddf09d);
+const danger = Color(0xffa72c2c);
 
 String tr(BuildContext context, String en, String ml) =>
     Localizations.localeOf(context).languageCode == 'ml' ? ml : en;
@@ -99,6 +100,9 @@ ThemeData pokamTheme() {
     onSurface: ink,
     outline: line,
     secondaryContainer: lime,
+    onSecondaryContainer: ink,
+    error: danger,
+    onError: Colors.white,
   );
   return ThemeData(
     colorScheme: colors,
@@ -107,7 +111,37 @@ ThemeData pokamTheme() {
       backgroundColor: cream,
       foregroundColor: ink,
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
       centerTitle: false,
+      titleTextStyle: TextStyle(
+        color: ink,
+        fontSize: 20,
+        height: 1.25,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+    textTheme: const TextTheme(
+      headlineMedium: TextStyle(
+        fontSize: 24,
+        height: 30 / 24,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 19,
+        height: 25 / 19,
+        fontWeight: FontWeight.w700,
+        color: ink,
+      ),
+      titleMedium: TextStyle(
+        fontSize: 17,
+        height: 23 / 17,
+        fontWeight: FontWeight.w600,
+        color: ink,
+      ),
+      bodyLarge: TextStyle(fontSize: 16, height: 23 / 16, color: ink),
+      bodyMedium: TextStyle(fontSize: 15, height: 22 / 15, color: ink),
+      bodySmall: TextStyle(fontSize: 14, height: 20 / 14, color: muted),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -125,9 +159,19 @@ ThemeData pokamTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        minimumSize: const Size(0, 48),
+        minimumSize: const Size(48, 48),
         textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        minimumSize: const Size(48, 48),
+        side: const BorderSide(color: line),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Colors.white,
@@ -140,13 +184,71 @@ ThemeData pokamTheme() {
   );
 }
 
+/// Shared secondary screen header that always renders an explicit Back (or Close)
+/// control — even when a screen is opened directly without navigation history.
+class SecondaryAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const SecondaryAppBar({
+    super.key,
+    required this.title,
+    this.actions,
+    this.isModal = false,
+    this.onBack,
+    this.onFallback,
+  });
+
+  final String title;
+  final List<Widget>? actions;
+  final bool isModal;
+  final VoidCallback? onBack;
+  final VoidCallback? onFallback;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final tooltip = isModal
+        ? tr(context, 'Close', 'അടയ്ക്കുക')
+        : tr(context, 'Back', 'മടങ്ങുക');
+    return AppBar(
+      automaticallyImplyLeading: false,
+      leading: IconButton(
+        tooltip: tooltip,
+        icon: Icon(isModal ? Icons.close_rounded : Icons.arrow_back_rounded),
+        onPressed: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          if (onBack != null) {
+            onBack!();
+            return;
+          }
+          final nav = Navigator.of(context);
+          if (nav.canPop()) {
+            nav.maybePop();
+          } else {
+            onFallback?.call();
+          }
+        },
+      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      actions: actions,
+    );
+  }
+}
+
 class Content extends StatelessWidget {
-  const Content({super.key, required this.children, this.width = 660});
+  const Content({
+    super.key,
+    required this.children,
+    this.width = 660,
+    this.controller,
+  });
   final List<Widget> children;
   final double width;
+  final ScrollController? controller;
   @override
   Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+    controller: controller,
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
     children: [
       Center(
         child: ConstrainedBox(

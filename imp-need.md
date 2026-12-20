@@ -296,3 +296,21 @@ In `firebase_messaging 17.2.0`, `register()` / `onRegistered` is **disabled by d
   SELECT count(*) AS registered_devices FROM pokam_private.device_tokens;
   ```
 - [ ] Trigger a test notification (e.g., join request) and call `notify` with `x-dispatch-secret` to verify end-to-end delivery on your Android device before enabling `pg_cron`.
+
+---
+
+## UI Redesign Phase 1 (P0) — Design Tokens, Shared Secondary Header & Bottom Bar
+
+### What was done
+- **Design tokens & typography (`lib/core/ui.dart`):** Aligned palette (`#F7F7EF`, `#174B39`, `#DDF09D`, `#172E26`, `#52635B`, `#E2E6DD`, `#A72C2C`), shared type scale (`24/30`, `19/25`, `17/23`, `16/23`, `14/20`), minimum `48×48` touch targets, and 16px edge padding.
+- **Shared `SecondaryAppBar` (`lib/core/ui.dart`):** Explicit Back (or Close for modals) arrow always rendered — even on cold notification launches with no parent route — with deterministic `onFallback`. Adopted across `CreatePlan`, `PlanDetail`, `PlanChat`, `NotificationsInbox`, `NotificationPrefsScreen`, `MyReportsScreen`, `TrustedContactsScreen`, `ConnectionsScreen`, `SmartAvailabilityScreen`, `LocationPickerScreen`, and `Moderation`.
+- **Root header & bottom bar (`lib/main.dart`):**
+  - Removed the duplicate bell icon from the header (Activity tab is the single inbox).
+  - Added `PopScope` so Android system Back on any secondary tab returns to Discover.
+  - Only Discover shows the `pokam` wordmark + area label; My plans & Profile show compact titles; Activity hides the redundant root `AppBar`.
+  - Added thin top divider on the 68px white `NavigationBar` and a contained forest-green circular `+` Create button.
+- **Tests (`test/widget_test.dart`):** Added regression tests verifying no duplicate bell icon and `SecondaryAppBar` Back arrow + fallback with no parent (21/21 passing).
+
+### Verified
+- `flutter analyze` → **No issues found! (1.8s)**
+- `flutter test` → **21/21 tests passed**

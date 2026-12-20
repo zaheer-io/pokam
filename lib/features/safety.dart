@@ -78,8 +78,8 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'My reports', 'എന്റെ റിപ്പോർട്ടുകൾ')),
+      appBar: SecondaryAppBar(
+        title: tr(context, 'My reports', 'എന്റെ റിപ്പോർട്ടുകൾ'),
       ),
       body: RefreshIndicator(
         onRefresh: load,
@@ -234,8 +234,8 @@ class _TrustedContactsScreenState extends State<TrustedContactsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(tr(context, 'Trusted contacts', 'വിശ്വസ്ത കോൺടാക്റ്റുകൾ')),
+      appBar: SecondaryAppBar(
+        title: tr(context, 'Trusted contacts', 'വിശ്വസ്ത കോൺടാക്റ്റുകൾ'),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
