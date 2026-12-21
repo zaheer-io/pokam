@@ -11,7 +11,7 @@ const lime = Color(0xffd9f77b);
 const lilac = Color(0xffebe5fa);
 const mint = Color(0xffe6f2e6);
 const peach = Color(0xffffe8d7);
-const photoAsset = 'assets/images/kochi-chai.webp';
+const photoAsset = 'assets/pokam/meetup_hero.png';
 const displayFont = 'Red Hat Display';
 const danger = Color(0xffa72c2c);
 
@@ -433,7 +433,7 @@ class PhotoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(28),
+    borderRadius: BorderRadius.circular(24),
     child: Stack(
       children: [
         Positioned.fill(

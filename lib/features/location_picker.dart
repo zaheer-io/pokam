@@ -13,12 +13,14 @@ class LocationPickerScreen extends StatefulWidget {
     super.key,
     this.initial,
     this.allowSkip = false,
+    this.meetupSpots = false,
     this.titleEn = 'Choose location',
     this.titleMl = 'സ്ഥലം തിരഞ്ഞെടുക്കുക',
   });
 
   final LocationResult? initial;
   final bool allowSkip;
+  final bool meetupSpots;
   final String titleEn;
   final String titleMl;
 
@@ -252,6 +254,37 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               tr(context, 'Open location settings', 'ലൊക്കേഷൻ ക്രമീകരണങ്ങൾ'),
             ),
           ),
+        if (widget.meetupSpots &&
+            search.text.isEmpty &&
+            suggestions.isEmpty) ...[
+          if (LocationService.instance.recentMeetupAreas.isNotEmpty)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final spot in LocationService.instance.recentMeetupAreas)
+                  ActionChip(
+                    avatar: const Icon(Icons.history, size: 17),
+                    label: Text(spot.displayName),
+                    onPressed: locating ? null : () => choose(spot),
+                  ),
+              ],
+            ),
+          if (center case final current?)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final spot in LocationService.instance.publicSpots(
+                  current.lat,
+                  current.lng,
+                ))
+                  ActionChip(
+                    avatar: const Icon(Icons.place_outlined, size: 17),
+                    label: Text(spot.displayName),
+                    onPressed: locating ? null : () => choose(spot),
+                  ),
+              ],
+            ),
+        ],
         const SizedBox(height: 12),
         AreaMap(
           center: center,
@@ -272,7 +305,12 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         FilledButton(
           onPressed: selected == null || locating
               ? null
-              : () => Navigator.pop(context, selected),
+              : () {
+                  if (widget.meetupSpots) {
+                    LocationService.instance.rememberMeetupArea(selected!);
+                  }
+                  Navigator.pop(context, selected);
+                },
           child: Text(tr(context, 'Confirm location', 'സ്ഥലം ഉറപ്പാക്കുക')),
         ),
       ],

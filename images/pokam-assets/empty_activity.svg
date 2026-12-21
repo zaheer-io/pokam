@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="460" viewBox="0 0 520 460" fill="none">
+<title>You're caught up</title>
+<circle cx="260" cy="228" r="207" fill="#E4EFE3"/>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M229 116v-10a30 30 0 0160 0v10" stroke="#123C2E" stroke-width="11"/>
+<path d="M184 194c0-43 32-77 75-77s75 34 75 77v47c0 23 15 34 22 45 5 9-2 17-12 17H174c-10 0-17-8-12-17 7-11 22-22 22-45v-47Z" fill="#E4EFE3" stroke="#123C2E" stroke-width="11"/>
+<path d="M239 306c0 15 9 25 20 25s20-10 20-25" stroke="#123C2E" stroke-width="10"/>
+<path d="m151 132-24-18m38-1-10-30m-21 68h-28" stroke="#C3ED55" stroke-width="10"/>
+<circle cx="348" cy="290" r="42" fill="#D9FA70"/><path d="m329 291 13 13 25-26" stroke="#123C2E" stroke-width="9"/>
+<g transform="rotate(-5 260 371)">
+<rect x="134" y="343" width="270" height="83" rx="27" fill="#E4EFE3" stroke="#C4D9C3" stroke-width="4"/>
+<rect x="116" y="329" width="292" height="84" rx="25" fill="#FAF8EF" stroke="#C4D9C3" stroke-width="4"/>
+<circle cx="163" cy="371" r="23" fill="#C4D9C3"/>
+<path d="M210 359h148m-148 22h92" stroke="#C4D9C3" stroke-width="10"/>
+</g></g></svg>

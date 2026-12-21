@@ -220,41 +220,55 @@ class _NotificationsInboxState extends State<NotificationsInbox> {
             : items.isEmpty
             ? Content(
                 children: [
-                  const SizedBox(height: 24),
-                  Panel(
-                    child: Column(
-                      children: [
-                        const IconTile(
-                          Icons.notifications_none_rounded,
-                          tone: mint,
-                          color: green,
-                          size: 56,
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          tr(
-                            context,
-                            'You’re caught up',
-                            'പുതിയ അറിയിപ്പുകളില്ല',
-                          ),
-                          style: const TextStyle(
-                            fontFamily: displayFont,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          tr(
-                            context,
-                            'Join requests, invites, plan updates, and reminders will show up here.',
-                            'ക്ഷണങ്ങൾ, അഭ്യർത്ഥനകൾ, ഓർമ്മപ്പെടുത്തലുകൾ എന്നിവ ഇവിടെ കാണാം.',
-                          ),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: muted),
-                        ),
-                      ],
+                  const SizedBox(height: 8),
+                  Text(
+                    tr(context, 'Activity', 'അറിയിപ്പുകൾ'),
+                    style: const TextStyle(
+                      fontFamily: displayFont,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.7,
+                      color: ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    tr(context, 'Stay in the loop.', 'പുതിയ വിവരങ്ങൾ അറിയാം.'),
+                    style: const TextStyle(fontSize: 15, color: muted),
+                  ),
+                  const SizedBox(height: 32),
+                  Center(
+                    child: Image.asset(
+                      'assets/pokam/empty_activity.png',
+                      width: 196,
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    tr(context, 'You’re caught up', 'പുതിയ അറിയിപ്പുകളില്ല'),
+                    style: const TextStyle(
+                      fontFamily: displayFont,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: ink,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    tr(
+                      context,
+                      'Join requests, invites, plan updates,\nand reminders will show up here.',
+                      'ക്ഷണങ്ങൾ, അഭ്യർത്ഥനകൾ, ഓർമ്മപ്പെടുത്തലുകൾ\nഎന്നിവ ഇവിടെ കാണാം.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      height: 1.35,
+                      color: muted,
                     ),
                   ),
                 ],

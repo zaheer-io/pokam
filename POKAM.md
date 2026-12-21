@@ -1,6 +1,6 @@
 # Pokam feature and operations guide
 
-Pokam helps adults organize small, short-notice meetups around Kakkanad, Kochi. The Android and iOS clients share a Flutter codebase. This guide describes the implementation as of 19 December 2026.
+Pokam helps people organize small, short-notice meetups around a discovery area they choose. The Android and iOS clients share a Flutter codebase. The release notes below describe current behavior. The earlier sections document how the app first shipped.
 
 ## First launch
 
@@ -109,3 +109,21 @@ Meetup's documented event rooms include confirmed attendees. WhatsApp pairs live
 Apply `20261220001400_plan_chat_sharing.sql` after the existing migrations in staging. Ensure `public.pokam_chat_updates` is published through `supabase_realtime`. The migration adds it to an existing publication when necessary. No extra key or storage bucket is needed. Test with two actual devices or sessions: join a plan, send text and a pin from one session, observe the other updating, remove the pin, withdraw and check that the withdrawn session can no longer read the chat.
 
 The [SQL fixture](supabase/tests/plan_chat_sharing.sql) exercises guest venue and note redaction, coarse feed and pin coordinates, host/guest message authorization, author-only removal and withdrawn-member access. The transaction rolls back.
+
+## 0.7.0 review update
+
+| Screen | Current behavior |
+| --- | --- |
+| Sign-in | Phone verification starts with an editable `+91` prefix. Errors and retry states appear inline. Privacy and terms appear when their HTTPS URLs are configured. |
+| Discover | The saved discovery area remains the center. With zero matches inside the selected radius, an optional section can show up to six matching plans within 25 km. The same search and filters apply. **I’m Free Now** opens the existing timed availability and matching flow. |
+| Create | **Quick plan** publishes an open four-person meetup including the host, starting in 15, 30, or 60 minutes and lasting one hour. **Custom plan** keeps the full editor, can estimate expenses, and offers host approval once the new migration is active. Both show a public area and protect the exact meeting point. |
+| Location picker | The meetup picker shows up to three recent coarse areas from the current app session and curated landmarks where coverage exists. Search, foreground GPS, manual pins and a confirmation preview remain available. |
+| My Plans and plan details | My Plans starts on Upcoming. Cards show capacity and the plan's phase. Details show the host's bio when supplied. Eligible guests can mark **I’m interested** and find the plan under Saved, with an inbox reminder near its start when the notification job runs. A saved plan does not reserve a seat or unlock chat or the meeting point. |
+| Profile | Profile shows an optional 160-character bio, hosted plans, verified check-ins and mutual connections. A host's bio is visible to eligible plan viewers. Trusted contacts remain private. A configured support address opens the device email app. |
+| Plan chat | Confirmed members retain the existing Realtime chat and can confirm and send a one-time approximate meetup pin. The sender can remove it. |
+
+The staged release limits meetup participation to people who self-declare an age of 18 or over. New and existing accounts confirm their age once. Pokam stores a birth year and confirmation timestamp. SMS verifies control of a number. The age confirmation is self-declared.
+
+The sharing sheet copies the plan title, time, estimated cost and public area. It includes a URL when `POKAM_SHARE_BASE_URL` points to a working HTTPS plan page. A public preview website, verified app links, install handoff, standalone Plan Requests, persistent favorite spots, and chat photos remain pending. The existing **Meet again** flow records only mutual connections.
+
+See [setup and rollout](README.md#meetup-review-update-070) for the staged database change and configuration. [Shared product review](https://chatgpt.com/share/6b27f681-dba0-83ec-a219-c5e44130b6ce)

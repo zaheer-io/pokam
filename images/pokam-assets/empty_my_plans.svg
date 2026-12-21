@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="460" viewBox="0 0 640 460" fill="none">
+<title>No upcoming plans</title>
+<g stroke-linecap="round" stroke-linejoin="round">
+<circle cx="320" cy="230" r="206" fill="#E4EFE3"/>
+<path d="M72 382c-27-20-25-44-11-50 15-7 39 12 48 26-23-50-13-80 6-77 20 3 26 53 29 77 16-41 37-50 49-43 16 11-10 47-22 67M457 382c-21-24-24-49-10-56 11-6 30 11 39 28 7-43 30-72 49-65 18 8-4 44-13 62 21-15 47-15 52-2 5 14-18 28-46 33" fill="#C4D9C3"/>
+<path d="M160 350 196 118h234l47 232c3 14-8 26-22 26H182c-14 0-24-12-22-26Z" fill="#FAF8EF" stroke="#123C2E" stroke-width="5"/>
+<rect x="197" y="118" width="242" height="259" rx="21" fill="#FFFFFF" stroke="#123C2E" stroke-width="5"/>
+<path d="M200 140c0-11 9-20 20-20h196c11 0 20 9 20 20v32H200z" fill="#C4D9C3"/>
+<g stroke="#123C2E" stroke-width="8" fill="none"><rect x="237" y="100" width="16" height="45" rx="8"/><rect x="310" y="100" width="16" height="45" rx="8"/><rect x="383" y="100" width="16" height="45" rx="8"/></g>
+<g fill="#E4EFE3">
+<rect x="220" y="188" width="42" height="35" rx="7"/><rect x="272" y="188" width="42" height="35" rx="7"/><rect x="324" y="188" width="42" height="35" rx="7"/><rect x="376" y="188" width="42" height="35" rx="7"/>
+<rect x="220" y="233" width="42" height="35" rx="7"/><rect x="272" y="233" width="42" height="35" rx="7"/><rect x="376" y="233" width="42" height="35" rx="7"/>
+<rect x="220" y="278" width="42" height="35" rx="7"/><rect x="272" y="278" width="42" height="35" rx="7"/><rect x="324" y="278" width="42" height="35" rx="7"/><rect x="376" y="278" width="42" height="35" rx="7"/>
+</g><rect x="324" y="233" width="42" height="35" rx="7" fill="#D9FA70"/><path d="m336 251 7 7 12-15" stroke="#123C2E" stroke-width="3"/>
+<path d="M421 242c52 27 98 17 115-33" stroke="#123C2E" stroke-width="4" stroke-dasharray="8 11"/>
+<path d="M578 157c0 24-32 57-32 57s-32-33-32-57a32 32 0 0164 0Z" fill="#D9FA70" stroke="#123C2E" stroke-width="5"/><circle cx="546" cy="157" r="9" fill="#FAF8EF" stroke="#123C2E" stroke-width="4"/>
+<circle cx="263" cy="340" r="32" fill="#123C2E"/><path d="M187 429c6-41 36-66 76-66s69 25 75 66H187Z" fill="#123C2E"/>
+<circle cx="409" cy="340" r="32" fill="#96B799"/><path d="M333 429c6-41 36-66 76-66s69 25 75 66H333Z" fill="#96B799"/>
+<path d="m398 78 1-20m20 25 12-17m2 35 19-7" stroke="#C3ED55" stroke-width="7"/>
+</g></svg>

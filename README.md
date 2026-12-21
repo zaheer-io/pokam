@@ -92,3 +92,21 @@ Android requests foreground coarse and fine permissions, so users can choose app
 ## Plan chat update (0.6.0)
 
 Deploy the new [chat migration](supabase/migrations/20261220001400_plan_chat_sharing.sql) in staging to enable approximate chat pins and protected meetup notes. Realtime uses the existing `pokam_chat_updates` publication and authenticated chat RPC. No new credentials are required. See the [feature and validation notes](POKAM.md#060-profile-meetup-privacy-and-plan-chat).
+
+## Meetup review update (0.7.0)
+
+Apply pending migrations in order on staging through [20261220001600_meetup_review.sql](supabase/migrations/20261220001600_meetup_review.sql). The migration activates adult confirmation for new and existing members, restores optional host approval, and enables saving plans and inbox reminders. The reminder uses the existing notification job and member preferences. Check that the scheduled job is active before testing delivery. The Android client enables these controls when the server advertises support. Client-side changes such as Quick Plan and the 25 km cap work with the existing compatible plan APIs.
+
+Run the [SQL review fixture](supabase/tests/meetup_review.sql) on an isolated migrated project and exercise the same flows with a host and guest device. The fixture rolls back. Earlier fixtures that create unconfirmed profiles describe earlier migration behavior.
+
+The default build uses the existing Supabase URL and publishable key. For live sign-in, validate the SMS provider credentials and test delivery to an actual mobile number. If the Supabase Auth logs return Twilio error 20003, correct the configured Twilio credentials before retesting. No additional Tigris bucket or key is required for this update.
+
+The release build accepts these optional public settings:
+
+| Build setting | Purpose |
+| --- | --- |
+| `POKAM_PRIVACY_URL`, `POKAM_TERMS_URL` | Published HTTPS pages linked from phone sign-in. |
+| `POKAM_SUPPORT_EMAIL` | Support and grievance inbox linked from Profile. |
+| `POKAM_SHARE_BASE_URL` | An HTTPS route that accepts a plan ID as its final path segment. Hosting the page and configuring verified Android App Links or iOS Universal Links are separate release tasks. |
+
+Use `flutter run --dart-define=POKAM_DEMO=true` to try the local experience without SMS. See the [current feature guide](POKAM.md#070-review-update) for screen behavior.

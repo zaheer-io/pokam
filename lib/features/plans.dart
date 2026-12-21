@@ -22,10 +22,26 @@ List<(String, String, DateTime)> upcomingTimePresets(DateTime now) {
     ('In 15m', '15 മി.', now.add(const Duration(minutes: 15))),
     ('In 30m', '30 മി.', now.add(const Duration(minutes: 30))),
     ('In 1 hr', '1 മണി.', now.add(const Duration(hours: 1))),
-    ('Tonight 7 PM', 'ഇന്ന് 7 PM', DateTime(today.year, today.month, today.day, 19)),
-    ('Tonight 9 PM', 'ഇന്ന് 9 PM', DateTime(today.year, today.month, today.day, 21)),
-    ('Tomorrow 9 AM', 'നാളെ 9 AM', DateTime(today.year, today.month, today.day + 1, 9)),
-    ('Tomorrow 6 PM', 'നാളെ 6 PM', DateTime(today.year, today.month, today.day + 1, 18)),
+    (
+      'Tonight 7 PM',
+      'ഇന്ന് 7 PM',
+      DateTime(today.year, today.month, today.day, 19),
+    ),
+    (
+      'Tonight 9 PM',
+      'ഇന്ന് 9 PM',
+      DateTime(today.year, today.month, today.day, 21),
+    ),
+    (
+      'Tomorrow 9 AM',
+      'നാളെ 9 AM',
+      DateTime(today.year, today.month, today.day + 1, 9),
+    ),
+    (
+      'Tomorrow 6 PM',
+      'നാളെ 6 PM',
+      DateTime(today.year, today.month, today.day + 1, 18),
+    ),
   ];
   return candidates.where((c) => c.$3.isAfter(minTime)).toList();
 }
@@ -37,11 +53,13 @@ class CreatePlan extends StatefulWidget {
     this.template = '',
     this.existing,
     this.privateNotes = false,
+    this.approvalEnabled = false,
   });
   final PokamRepository repo;
   final String template;
   final PokamData? existing;
   final bool privateNotes;
+  final bool approvalEnabled;
   @override
   State<CreatePlan> createState() => _CreatePlanState();
 }
@@ -73,6 +91,7 @@ class _CreatePlanState extends State<CreatePlan> {
   };
   late bool capacityUnlimited = widget.existing?['capacity_unlimited'] == true;
   bool showMoreOptions = false;
+  bool allActivities = false;
   late Set<String> languages = {
     for (final l
         in (widget.existing?['languages'] as List?) ?? const ['en', 'ml'])
@@ -325,27 +344,1474 @@ class _CreatePlanState extends State<CreatePlan> {
     if (mounted) setState(() => busy = false);
   }
 
+  static const _cpForest = Color(0xFF123C2E);
+  static const _cpLime = Color(0xFFD9FA70);
+  static const _cpBg = Color(0xFFFAF8EF);
+  static const _cpSage = Color(0xFFE4EFE3);
+  static const _cpInk = Color(0xFF15221C);
+  static const _cpMuted = Color(0xFF66716A);
+  static const _cpBorder = Color(0xFFDADFD8);
+
+  int _selectedPreset = 1; // 0: 15m, 1: 30m, 2: 1h, -1: custom
+
+  String _durationLabel(BuildContext context, int mins) => switch (mins) {
+    15 => tr(context, '15 min', '15 മിനിറ്റ്'),
+    30 => tr(context, '30 min', '30 മിനിറ്റ്'),
+    45 => tr(context, '45 min', '45 മിനിറ്റ്'),
+    60 => tr(context, '1 hour', '1 മണിക്കൂർ'),
+    90 => tr(context, '1.5 hours', '1.5 മണിക്കൂർ'),
+    120 => tr(context, '2 hours', '2 മണിക്കൂർ'),
+    180 => tr(context, '3 hours', '3 മണിക്കൂർ'),
+    _ => '$mins ${tr(context, 'min', 'മിനിറ്റ്')}',
+  };
+
+  InputDecoration _cpInputDecoration({
+    String? hint,
+    IconData? prefixIcon,
+  }) => InputDecoration(
+    isDense: true,
+    filled: true,
+    fillColor: Colors.white,
+    hintText: hint,
+    hintStyle: const TextStyle(color: _cpMuted, fontSize: 14),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    prefixIcon: prefixIcon == null
+        ? null
+        : Icon(prefixIcon, size: 19, color: _cpInk),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: _cpBorder, width: 1),
+    ),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: _cpBorder, width: 1),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: _cpForest, width: 1.4),
+    ),
+    counterStyle: const TextStyle(fontSize: 11, color: _cpMuted),
+  );
+
+  Widget _cpFieldLabel(String text, {String? suffix}) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: RichText(
+      text: TextSpan(
+        text: text,
+        style: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: _cpInk,
+        ),
+        children: suffix == null
+            ? null
+            : [
+                TextSpan(
+                  text: ' $suffix',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w400,
+                    color: _cpMuted,
+                  ),
+                ),
+              ],
+      ),
+    ),
+  );
+
+  Widget _cpStepper({
+    required String valueText,
+    required VoidCallback? onMinus,
+    required VoidCallback? onPlus,
+    required String minusTooltip,
+    required String plusTooltip,
+  }) => Container(
+    height: 48,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: _cpBorder, width: 1),
+    ),
+    child: Row(
+      children: [
+        IconButton(
+          tooltip: minusTooltip,
+          onPressed: onMinus,
+          icon: const Icon(Icons.remove, size: 20),
+          color: _cpInk,
+          disabledColor: _cpBorder,
+        ),
+        Container(width: 1, height: 24, color: _cpBorder),
+        Expanded(
+          child: Center(
+            child: Text(
+              valueText,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: _cpInk,
+              ),
+            ),
+          ),
+        ),
+        Container(width: 1, height: 24, color: _cpBorder),
+        IconButton(
+          tooltip: plusTooltip,
+          onPressed: onPlus,
+          icon: const Icon(Icons.add, size: 20),
+          color: _cpInk,
+          disabledColor: _cpBorder,
+        ),
+      ],
+    ),
+  );
+
+  Widget _cpStepProgress() => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 4, 24, 6),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < 4; i++) ...[
+              if (i > 0)
+                Expanded(
+                  child: Container(
+                    height: 1.5,
+                    color: i <= step ? _cpForest : _cpBorder,
+                  ),
+                ),
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i < step
+                      ? _cpForest
+                      : i == step
+                      ? _cpLime
+                      : Colors.transparent,
+                  border: Border.all(
+                    color: i <= step ? Colors.transparent : _cpBorder,
+                    width: 1.2,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: i < step
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      )
+                    : Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: i == step
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: i == step ? _cpInk : _cpMuted,
+                        ),
+                      ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${tr(context, 'Step', 'ഘട്ടം')} ${step + 1} ${tr(context, 'of', '/')} 4',
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: _cpMuted,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _openMoreActivitiesSheet() async {
+    final extraKeys = categories.keys
+        .where((k) => !const ['chai', 'turf', 'study', 'indoor'].contains(k))
+        .toList();
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: _cpBg,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr(sheet, 'More activities', 'കൂടുതൽ ആക്റ്റിവിറ്റികൾ'),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: _cpInk,
+                ),
+              ),
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+                childAspectRatio: 2.9,
+                children: [
+                  for (final key in extraKeys)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.pop(sheet, key),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: category == key
+                              ? _cpLime.withValues(alpha: 0.45)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: category == key ? _cpForest : _cpBorder,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(categories[key]!.$3, size: 18, color: _cpInk),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                categoryName(sheet, key),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: category == key
+                                      ? FontWeight.w800
+                                      : FontWeight.w600,
+                                  color: _cpInk,
+                                ),
+                              ),
+                            ),
+                            if (category == key)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 17,
+                                color: _cpForest,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => category = picked);
+    }
+  }
+
+  Widget _buildStep0(BuildContext context) {
+    const primaryKeys = ['chai', 'turf', 'study', 'indoor'];
+    final isExtraSelected = !primaryKeys.contains(category);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _cpFieldLabel(tr(context, 'Activity', 'ആക്റ്റിവിറ്റി')),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 2.85,
+          children: [
+            for (final key in primaryKeys)
+              InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => setState(() => category = key),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: category == key
+                        ? _cpLime.withValues(alpha: 0.45)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: category == key ? _cpForest : _cpBorder,
+                      width: category == key ? 1.3 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: category == key ? _cpLime : _cpSage,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Icon(
+                          categories[key]!.$3,
+                          size: 16,
+                          color: _cpForest,
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          categoryName(context, key),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: category == key
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            color: _cpInk,
+                          ),
+                        ),
+                      ),
+                      if (category == key)
+                        const CircleAvatar(
+                          radius: 9,
+                          backgroundColor: _cpForest,
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 12,
+                            color: Colors.white,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _openMoreActivitiesSheet,
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: isExtraSelected
+                  ? _cpLime.withValues(alpha: 0.42)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isExtraSelected ? _cpForest : _cpBorder,
+                width: isExtraSelected ? 1.3 : 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: isExtraSelected ? _cpLime : const Color(0xFFF3F2E9),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    isExtraSelected
+                        ? categories[category]!.$3
+                        : Icons.grid_view_rounded,
+                    size: 16,
+                    color: _cpInk,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isExtraSelected
+                        ? categoryName(context, category)
+                        : tr(
+                            context,
+                            'More activities',
+                            'കൂടുതൽ ആക്റ്റിവിറ്റികൾ',
+                          ),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: isExtraSelected
+                          ? FontWeight.w800
+                          : FontWeight.w600,
+                      color: _cpInk,
+                    ),
+                  ),
+                ),
+                if (!isExtraSelected)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      tr(context, '+4 more', '+4'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _cpMuted,
+                      ),
+                    ),
+                  ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: _cpMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _cpFieldLabel(tr(context, 'Plan title', 'പ്ലാനിന്റെ പേര്')),
+        TextFormField(
+          controller: title,
+          maxLength: 80,
+          decoration: _cpInputDecoration(
+            hint: tr(
+              context,
+              'e.g. Evening chai near Kaloor',
+              'ഉദാ: കലൂരിൽ വൈകുന്നേരം ചായ',
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        _cpFieldLabel(
+          tr(context, 'Description', 'വിവരണം'),
+          suffix: tr(context, '(optional)', '(നിർബന്ധമില്ല)'),
+        ),
+        TextFormField(
+          controller: description,
+          maxLength: 400,
+          maxLines: 3,
+          decoration: _cpInputDecoration(
+            hint: tr(
+              context,
+              'Add a short note about what to expect…',
+              'ചെറിയൊരു വിവരണം ചേർക്കാം…',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep1(BuildContext context, DateTime end) {
+    final presets = [
+      (0, 15, tr(context, 'In 15 min', '15 മി.')),
+      (1, 30, tr(context, 'In 30 min', '30 മി.')),
+      (2, 60, tr(context, 'In 1 hour', '1 മണി.')),
+    ];
+    final durationOptions = [
+      if (![15, 30, 45, 60, 90, 120, 180].contains(durationMinutes))
+        durationMinutes,
+      15,
+      30,
+      45,
+      60,
+      90,
+      120,
+      180,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _cpFieldLabel(tr(context, 'Start time', 'തുടങ്ങുന്ന സമയം')),
+        Row(
+          children: [
+            for (var i = 0; i < presets.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => setState(() {
+                    _selectedPreset = presets[i].$1;
+                    start = DateTime.now().add(
+                      Duration(minutes: presets[i].$2),
+                    );
+                  }),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _selectedPreset == presets[i].$1
+                          ? _cpLime
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: _selectedPreset == presets[i].$1
+                            ? _cpForest
+                            : _cpBorder,
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      presets[i].$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: _selectedPreset == presets[i].$1
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        color: _cpInk,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () async {
+            await chooseTime();
+            if (mounted) setState(() => _selectedPreset = -1);
+          },
+          child: Container(
+            height: 50,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _cpBorder, width: 1),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 18,
+                  color: _cpInk,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    planTime(context, start),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: _cpInk,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: _cpMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: _cpFieldLabel(tr(context, 'Duration', 'സമയദൈർഘ്യം')),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _cpSage,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  '${tr(context, 'Ends at', 'അവസാനിക്കുന്നത്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(end))}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: _cpForest,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _cpBorder, width: 1),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              value: durationMinutes,
+              isExpanded: true,
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: _cpMuted,
+              ),
+              items: [
+                for (final mins in durationOptions)
+                  DropdownMenuItem(
+                    value: mins,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.schedule_outlined,
+                          size: 18,
+                          color: _cpInk,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          _durationLabel(context, mins),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: _cpInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => durationMinutes = v);
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _cpFieldLabel(tr(context, 'Meeting place', 'കൂടുന്ന സ്ഥലം')),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () async {
+            final picked = await Navigator.push<LocationResult>(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const LocationPickerScreen(
+                  titleEn: 'Pick meeting area',
+                  titleMl: 'കൂടുന്ന പ്രദേശം തിരഞ്ഞെടുക്കുക',
+                ),
+              ),
+            );
+            if (picked != null && mounted) {
+              setState(() {
+                point = (lat: picked.lat, lng: picked.lng);
+                if (area.text.trim().isEmpty) {
+                  area.text = picked.displayName;
+                }
+              });
+            }
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: _cpSage,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: point == null ? _cpBorder : _cpForest,
+                width: point == null ? 1 : 1.3,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: point == null ? Colors.white : _cpLime,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    point == null
+                        ? Icons.location_on_outlined
+                        : Icons.check_rounded,
+                    size: 18,
+                    color: _cpForest,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        point == null
+                            ? tr(
+                                context,
+                                'Choose on map',
+                                'മാപ്പിൽ തിരഞ്ഞെടുക്കുക',
+                              )
+                            : (area.text.trim().isNotEmpty
+                                  ? formatShortArea(area.text.trim())
+                                  : tr(
+                                      context,
+                                      'Pin selected · Change',
+                                      'പിൻ തിരഞ്ഞെടുത്തു',
+                                    )),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: _cpInk,
+                        ),
+                      ),
+                      Text(
+                        point == null
+                            ? tr(
+                                context,
+                                'Pin your meeting area',
+                                'സ്ഥലം പിൻ ചെയ്യുക',
+                              )
+                            : tr(
+                                context,
+                                'Tap to adjust pin',
+                                'പിൻ മാറ്റാൻ ടാപ്പ് ചെയ്യുക',
+                              ),
+                        style: const TextStyle(fontSize: 11.5, color: _cpMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: _cpForest,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        _cpFieldLabel(
+          tr(context, 'Public area', 'പൊതുവായ പ്രദേശം'),
+          suffix: tr(context, '(visible to everyone)', '(എല്ലാവർക്കും കാണാം)'),
+        ),
+        TextFormField(
+          controller: area,
+          maxLength: 80,
+          decoration: _cpInputDecoration(
+            hint: tr(context, 'e.g. Marine Drive', 'ഉദാ: മറൈൻ ഡ്രൈവ്'),
+          ).copyWith(counterText: ''),
+        ),
+        const SizedBox(height: 14),
+        _cpFieldLabel(tr(context, 'Exact meeting spot', 'കൃത്യമായ സ്ഥലം')),
+        TextFormField(
+          controller: place,
+          maxLength: 150,
+          decoration: _cpInputDecoration(
+            prefixIcon: Icons.lock_outline_rounded,
+            hint: tr(
+              context,
+              'e.g. Near the main entrance',
+              'ഉദാ: പ്രധാന കവാടത്തിന് സമീപം',
+            ),
+          ).copyWith(counterText: ''),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            const Icon(Icons.lock_outline_rounded, size: 13, color: _cpMuted),
+            const SizedBox(width: 5),
+            Text(
+              tr(
+                context,
+                'Visible only after joining',
+                'ചേർന്നതിന് ശേഷം മാത്രം കാണാം',
+              ),
+              style: const TextStyle(fontSize: 12, color: _cpMuted),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2(BuildContext context) {
+    final availableSpots = capacityUnlimited
+        ? null
+        : (spots - 1).clamp(0, 499);
+    final summaryText =
+        '${women ? tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം') : tr(context, 'Everyone', 'എല്ലാവർക്കും')}'
+        '${capacityUnlimited ? '' : ' · ${tr(context, 'Minimum', 'കുറഞ്ഞത്')} $minParticipants'}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _cpFieldLabel(tr(context, 'Group size', 'ഗ്രൂപ്പിന്റെ വലിപ്പം')),
+        _cpStepper(
+          valueText: capacityUnlimited
+              ? tr(context, 'Unlimited', 'പരിധിയില്ല')
+              : '$spots ${tr(context, 'people', 'പേർ')}',
+          minusTooltip: tr(context, 'Fewer spots', 'കുറയ്ക്കുക'),
+          plusTooltip: tr(context, 'More spots', 'കൂട്ടുക'),
+          onMinus: capacityUnlimited || spots <= minAllowedSpots
+              ? null
+              : () => setState(() {
+                  spots--;
+                  if (minParticipants > spots) minParticipants = spots;
+                }),
+          onPlus: capacityUnlimited || spots >= 500
+              ? null
+              : () => setState(() => spots++),
+        ),
+        const SizedBox(height: 6),
+        Center(
+          child: Text(
+            capacityUnlimited
+                ? tr(
+                    context,
+                    'Anyone can join until the plan starts',
+                    'പ്ലാൻ തുടങ്ങുന്നതുവരെ ആർക്കും ചേരാം',
+                  )
+                : '$availableSpots ${tr(context, 'spots available', 'ഇടങ്ങൾ ലഭ്യമാണ്')}',
+            style: const TextStyle(fontSize: 12.5, color: _cpMuted),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            for (final preset in const [4, 6, 10]) ...[
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: preset < minAllowedSpots
+                        ? null
+                        : () => setState(() {
+                            capacityUnlimited = false;
+                            spots = preset;
+                            if (minParticipants > spots) {
+                              minParticipants = spots;
+                            }
+                          }),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: !capacityUnlimited && spots == preset
+                            ? _cpLime
+                            : Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: !capacityUnlimited && spots == preset
+                              ? _cpForest
+                              : _cpBorder,
+                          width: 1,
+                        ),
+                      ),
+                      child: Text(
+                        '$preset',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: !capacityUnlimited && spots == preset
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: preset < minAllowedSpots ? _cpBorder : _cpInk,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            Expanded(
+              flex: 2,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => setState(() => capacityUnlimited = true),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: capacityUnlimited ? _cpLime : Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: capacityUnlimited ? _cpForest : _cpBorder,
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    tr(context, 'Unlimited', 'പരിധിയില്ല'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: capacityUnlimited
+                          ? FontWeight.w800
+                          : FontWeight.w600,
+                      color: _cpInk,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _cpFieldLabel(
+          tr(
+            context,
+            'Estimated cost per person',
+            'ഒരാൾക്കുള്ള ഏകദേശ ചെലവ്',
+          ),
+        ),
+        Container(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: _cpBorder, width: 1),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: estimatedCost,
+              isExpanded: true,
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: _cpMuted,
+              ),
+              items: [
+                for (final c in const [
+                  'free',
+                  'under_100',
+                  '100_300',
+                  '300_plus',
+                ])
+                  DropdownMenuItem(
+                    value: c,
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.local_offer_outlined,
+                          size: 18,
+                          color: _cpInk,
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          costLabel(context, c),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: _cpInk,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => estimatedCost = v);
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 18),
+        _cpFieldLabel(tr(context, 'More options', 'കൂടുതൽ ക്രമീകരണങ്ങൾ')),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => setState(() => showMoreOptions = !showMoreOptions),
+          child: Container(
+            height: 48,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _cpBorder, width: 1),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.groups_outlined, size: 19, color: _cpForest),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    summaryText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: _cpInk,
+                    ),
+                  ),
+                ),
+                Icon(
+                  showMoreOptions
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: _cpMuted,
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: !showMoreOptions
+              ? const SizedBox.shrink()
+              : Container(
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: _cpSage,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _cpBorder, width: 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!capacityUnlimited) ...[
+                        _cpFieldLabel(
+                          tr(
+                            context,
+                            'Minimum to go ahead',
+                            'കുറഞ്ഞ അംഗങ്ങൾ',
+                          ),
+                        ),
+                        _cpStepper(
+                          valueText: '$minParticipants',
+                          minusTooltip: tr(
+                            context,
+                            'Fewer minimum',
+                            'കുറയ്ക്കുക',
+                          ),
+                          plusTooltip: tr(
+                            context,
+                            'More minimum',
+                            'കൂട്ടുക',
+                          ),
+                          onMinus: minParticipants <= 2
+                              ? null
+                              : () => setState(() => minParticipants--),
+                          onPlus: minParticipants >= spots
+                              ? null
+                              : () => setState(() => minParticipants++),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      _cpFieldLabel(
+                        tr(context, 'Who can join?', 'ആർക്കൊക്കെ ചേരാം?'),
+                      ),
+                      Row(
+                        children: [
+                          for (final option in [
+                            ('everyone', 'Everyone', 'എല്ലാവർക്കും'),
+                            ('women_only', 'Women only', 'സ്ത്രീകൾക്ക്'),
+                          ]) ...[
+                            if (option.$1 == 'women_only')
+                              const SizedBox(width: 8),
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => setState(
+                                  () => eligibility = option.$1,
+                                ),
+                                child: Container(
+                                  height: 44,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: eligibility == option.$1
+                                        ? _cpLime.withValues(alpha: 0.55)
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: eligibility == option.$1
+                                          ? _cpForest
+                                          : _cpBorder,
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        eligibility == option.$1
+                                            ? Icons.radio_button_checked_rounded
+                                            : Icons.radio_button_off_rounded,
+                                        size: 18,
+                                        color: eligibility == option.$1
+                                            ? _cpForest
+                                            : _cpMuted,
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Flexible(
+                                        child: Text(
+                                          tr(context, option.$2, option.$3),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: eligibility == option.$1
+                                                ? FontWeight.w800
+                                                : FontWeight.w600,
+                                            color: _cpInk,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (widget.privateNotes) ...[
+                        const SizedBox(height: 14),
+                        _cpFieldLabel(
+                          tr(
+                            context,
+                            'Private meetup notes',
+                            'സ്വകാര്യ കുറിപ്പുകൾ',
+                          ),
+                          suffix: tr(context, '(optional)', '(നിർബന്ധമില്ല)'),
+                        ),
+                        TextFormField(
+                          controller: instructions,
+                          maxLength: 400,
+                          maxLines: 2,
+                          decoration: _cpInputDecoration(
+                            hint: tr(
+                              context,
+                              'Only visible after joining…',
+                              'ചേർന്നതിന് ശേഷം മാത്രം കാണാം…',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep3(BuildContext context) {
+    final spotsLeft = capacityUnlimited ? null : (spots - 1).clamp(0, 499);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: _cpSage,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _cpBorder, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.visibility_outlined,
+                      size: 16,
+                      color: _cpForest,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: RichText(
+                        text: TextSpan(
+                          text: tr(context, 'Public preview', 'പൊതു പ്രിവ്യൂ'),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: _cpInk,
+                          ),
+                          children: [
+                            TextSpan(
+                              text:
+                                  ' (${tr(context, 'visible to everyone', 'എല്ലാവർക്കും കാണാം')})',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: _cpMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 28),
+                      ),
+                      onPressed: () => setState(() => step = 0),
+                      child: Text(
+                        tr(context, 'Edit', 'തിരുത്തുക'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: _cpForest,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _cpBorder, width: 1),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _cpSage,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            categories[category]!.$3,
+                            size: 14,
+                            color: _cpForest,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            categoryName(context, category),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _cpInk,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      title.text.trim(),
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: _cpInk,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _cpPreviewRow(
+                      Icons.location_on_outlined,
+                      formatShortArea(area.text.trim()),
+                    ),
+                    const SizedBox(height: 6),
+                    _cpPreviewRow(
+                      Icons.calendar_today_outlined,
+                      '${planTime(context, start)} · ${_durationLabel(context, durationMinutes)}',
+                    ),
+                    const SizedBox(height: 6),
+                    _cpPreviewRow(
+                      Icons.groups_outlined,
+                      capacityUnlimited
+                          ? tr(
+                              context,
+                              'Unlimited spots',
+                              'പരിധിയില്ലാത്ത ഇടങ്ങൾ',
+                            )
+                          : '$spots ${tr(context, 'people', 'പേർ')} · $spotsLeft ${tr(context, 'spots left', 'ഇടങ്ങൾ ബാക്കി')}',
+                    ),
+                    const SizedBox(height: 6),
+                    _cpPreviewRow(
+                      Icons.local_offer_outlined,
+                      costLabel(context, estimatedCost),
+                    ),
+                    if (description.text.trim().isNotEmpty) ...[
+                      const Divider(height: 20, color: _cpBorder),
+                      Text(
+                        description.text.trim(),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: _cpInk,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _cpSage,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _cpBorder, width: 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 16,
+                    color: _cpForest,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: RichText(
+                      text: TextSpan(
+                        text: tr(
+                          context,
+                          'Private location',
+                          'സ്വകാര്യ സ്ഥലം',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: _cpInk,
+                        ),
+                        children: [
+                          TextSpan(
+                            text:
+                                ' (${tr(context, 'visible after joining', 'ചേർന്നതിന് ശേഷം കാണാം')})',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w400,
+                              color: _cpMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    onPressed: () => setState(() => step = 1),
+                    child: Text(
+                      tr(context, 'Edit', 'തിരുത്തുക'),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: _cpForest,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _cpBorder, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.lock_outline_rounded,
+                      size: 17,
+                      color: _cpInk,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        place.text.trim(),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: _cpInk,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.privateNotes &&
+                  instructions.text.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  instructions.text.trim(),
+                  style: const TextStyle(fontSize: 12.5, color: _cpInk),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _cpPreviewRow(IconData icon, String text) => Row(
+    children: [
+      Icon(icon, size: 16, color: _cpForest),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: _cpInk,
+          ),
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final stepTitles = [
-      tr(context, 'What', 'എന്ത്'),
-      tr(context, 'When & where', 'എപ്പോൾ, എവിടെ'),
-      tr(context, 'Who can join', 'ആർക്ക് ചേരാം'),
-      tr(context, 'Review', 'പരിശോധിക്കുക'),
-    ];
     final stepHeadings = [
-      tr(context, 'Choose an activity', 'ഒരു ആക്റ്റിവിറ്റി തിരഞ്ഞെടുക്കുക'),
-      tr(context, 'Set the time and place', 'സമയവും സ്ഥലവും തിരഞ്ഞെടുക്കുക'),
-      tr(context, 'Set the group size', 'ഗ്രൂപ്പിന്റെ വലിപ്പം തിരഞ്ഞെടുക്കുക'),
-      tr(context, 'Review your plan', 'നിങ്ങളുടെ പ്ലാൻ പരിശോധിക്കുക'),
+      tr(context, 'What’s the plan?', 'എന്താണ് പ്ലാൻ?'),
+      tr(context, 'When & where?', 'എപ്പോൾ, എവിടെ?'),
+      tr(context, 'Who’s coming?', 'ആരൊക്കെ വരും?'),
+      tr(context, 'Ready to go?', 'തുടങ്ങാൻ തയ്യാറാണോ?'),
     ];
-    const stepIcons = [
-      Icons.bolt_rounded,
-      Icons.place_outlined,
-      Icons.groups_2_outlined,
-      Icons.check_rounded,
+    final stepSubtitles = [
+      tr(
+        context,
+        'Choose an activity and add a few details.',
+        'ആക്റ്റിവിറ്റി തിരഞ്ഞെടുത്ത് ചെറിയ വിവരങ്ങൾ ചേർക്കുക.',
+      ),
+      tr(
+        context,
+        'Set the time and meeting place for your plan.',
+        'സമയവും കൂടുന്ന സ്ഥലവും തിരഞ്ഞെടുക്കുക.',
+      ),
+      tr(
+        context,
+        'Set group size, cost, and joining details.',
+        'ഗ്രൂപ്പിന്റെ വലിപ്പവും ചെലവും ക്രമീകരിക്കുക.',
+      ),
+      tr(
+        context,
+        'Review your plan before publishing.',
+        'പോസ്റ്റ് ചെയ്യുന്നതിന് മുമ്പ് പരിശോധിക്കുക.',
+      ),
     ];
-    const stepTones = [lime, mint, lilac, peach];
     final end = start.add(Duration(minutes: durationMinutes));
     return PopScope(
       canPop: false,
@@ -353,984 +1819,122 @@ class _CreatePlanState extends State<CreatePlan> {
         if (!didPop) handleBack();
       },
       child: Scaffold(
-        appBar: SecondaryAppBar(
-          isModal: !editing && step == 0,
-          title: editing
-              ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
-              : tr(context, 'Create plan', 'പ്ലാൻ ഉണ്ടാക്കുക'),
-          onBack: handleBack,
+        backgroundColor: _cpBg,
+        appBar: AppBar(
+          backgroundColor: _cpBg,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: true,
+          leading: IconButton(
+            tooltip: tr(context, 'Back', 'മടങ്ങുക'),
+            onPressed: handleBack,
+            icon: const Icon(Icons.arrow_back_rounded, color: _cpInk),
+          ),
+          title: Text(
+            editing
+                ? tr(context, 'Edit plan', 'പ്ലാൻ തിരുത്തുക')
+                : tr(context, 'Create plan', 'പ്ലാൻ ഉണ്ടാക്കുക'),
+            style: const TextStyle(
+              fontSize: 16.5,
+              fontWeight: FontWeight.w800,
+              color: _cpInk,
+            ),
+          ),
         ),
         body: Form(
           key: form,
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-                child: Semantics(
-                  label:
-                      '${tr(context, 'Step', 'ഘട്ടം')} ${step + 1}/4 · ${stepTitles[step]}',
-                  child: Row(
+              _cpStepProgress(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var index = 0; index < 4; index++)
-                        Expanded(
-                          child: Container(
-                            height: 6,
-                            margin: const EdgeInsets.symmetric(horizontal: 3),
-                            decoration: BoxDecoration(
-                              color: index <= step ? green : line,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                          ),
-                        ),
-                      const SizedBox(width: 8),
                       Text(
-                        '${tr(context, 'Step', 'ഘട്ടം')} ${step + 1}/4',
+                        stepHeadings[step],
                         style: const TextStyle(
-                          fontSize: 11.5,
+                          fontSize: 26,
                           fontWeight: FontWeight.w800,
-                          color: muted,
+                          letterSpacing: -0.5,
+                          color: _cpInk,
+                          height: 1.12,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        stepSubtitles[step],
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: _cpMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        child: KeyedSubtree(
+                          key: ValueKey('cp-step-$step'),
+                          child: switch (step) {
+                            0 => _buildStep0(context),
+                            1 => _buildStep1(context, end),
+                            2 => _buildStep2(context),
+                            _ => _buildStep3(context),
+                          },
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-              Expanded(
-                child: Content(
-                  children: [
-                    ScreenIntro(
-                      icon: stepIcons[step],
-                      title: stepHeadings[step],
-                      tone: stepTones[step],
-                    ),
-                    const SizedBox(height: 14),
-                    if (step == 0) ...[
-                      GridView.count(
-                        crossAxisCount: 2,
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        mainAxisSpacing: 8,
-                        crossAxisSpacing: 8,
-                        childAspectRatio: 3.1,
-                        children: [
-                          for (final key in categories.keys)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () => setState(() => category = key),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: category == key
-                                      ? lime
-                                      : categories[key]!.$4,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: category == key ? green : line,
-                                    width: category == key ? 1.5 : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      categories[key]!.$3,
-                                      size: 18,
-                                      color: ink,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        categoryName(context, key),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: category == key
-                                              ? FontWeight.w800
-                                              : FontWeight.w600,
-                                          color: ink,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Panel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr(
-                                context,
-                                'Make it anything you want',
-                                'ഇഷ്ടമുള്ള എന്ത് പ്ലാനും തുടങ്ങാം',
-                              ),
-                              style: const TextStyle(
-                                fontFamily: displayFont,
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              tr(
-                                context,
-                                'Pick a vibe above or write your own — movie, coding, walk, cricket, anything.',
-                                'മുകളിൽ നിന്ന് തിരഞ്ഞെടുക്കുകയോ സ്വന്തമായി എഴുതുകയോ ചെയ്യാം.',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: muted,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: title,
-                              maxLength: 80,
-                              decoration: InputDecoration(
-                                labelText: tr(
-                                  context,
-                                  'Plan title',
-                                  'പ്ലാനിന്റെ പേര്',
-                                ),
-                                hintText: tr(
-                                  context,
-                                  'e.g. Evening chai near Kaloor',
-                                  'ഉദാ: കലൂരിൽ വൈകുന്നേരം ചായ',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: description,
-                              maxLength: 400,
-                              maxLines: 3,
-                              decoration: InputDecoration(
-                                labelText: tr(
-                                  context,
-                                  'Short description (optional)',
-                                  'ചെറിയ വിവരണം (നിർബന്ധമില്ല)',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (step == 1) ...[
-                      Panel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr(context, 'When', 'എപ്പോൾ'),
-                              style: const TextStyle(
-                                fontFamily: displayFont,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final preset
-                                    in upcomingTimePresets(DateTime.now()))
-                                  ActionChip(
-                                    backgroundColor: mint,
-                                    side: const BorderSide(color: line),
-                                    label: Text(
-                                      tr(context, preset.$1, preset.$2),
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: ink,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        setState(() => start = preset.$3),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: chooseTime,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF7F7EF),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: line),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const IconTile(
-                                      Icons.schedule_rounded,
-                                      tone: lime,
-                                      size: 40,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            planTime(context, start),
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 14.5,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${tr(context, 'Ends around', 'അവസാനിക്കുന്നത്')} ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(end))}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: muted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Text(
-                                      tr(context, 'Change', 'മാറ്റുക'),
-                                      style: const TextStyle(
-                                        color: green,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: start
-                                          .subtract(const Duration(minutes: 15))
-                                          .isAfter(DateTime.now())
-                                      ? () => setState(
-                                          () => start = start.subtract(
-                                            const Duration(minutes: 15),
-                                          ),
-                                        )
-                                      : null,
-                                  icon: const Icon(Icons.remove, size: 16),
-                                  label: const Text('15m'),
-                                ),
-                                const SizedBox(width: 8),
-                                OutlinedButton.icon(
-                                  onPressed: () => setState(
-                                    () => start = start.add(
-                                      const Duration(minutes: 15),
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.add, size: 16),
-                                  label: const Text('15m'),
-                                ),
-                                const Spacer(),
-                                TextButton.icon(
-                                  onPressed: chooseTime,
-                                  icon: const Icon(
-                                    Icons.calendar_today_outlined,
-                                    size: 15,
-                                  ),
-                                  label: Text(
-                                    tr(context, 'Pick exact', 'സമയം'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              tr(context, 'Duration', 'സമയദൈർഘ്യം'),
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: muted,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final item in const [
-                                  (15, '15m', '15 മി.'),
-                                  (30, '30m', '30 മി.'),
-                                  (45, '45m', '45 മി.'),
-                                  (60, '1h', '1 മ.'),
-                                  (120, '2h', '2 മ.'),
-                                  (180, '3h', '3 മ.'),
-                                ])
-                                  PokamChip(
-                                    selected: durationMinutes == item.$1,
-                                    label: tr(context, item.$2, item.$3),
-                                    onSelected: () => setState(
-                                      () => durationMinutes = item.$1,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Panel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              tr(context, 'Where', 'എവിടെ'),
-                              style: const TextStyle(
-                                fontFamily: displayFont,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(14),
-                              onTap: () async {
-                                final picked = await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const LocationPickerScreen(
-                                      titleEn: 'Pick meeting area',
-                                      titleMl: 'കൂടുന്ന പ്രദേശം തിരഞ്ഞെടുക്കുക',
-                                    ),
-                                  ),
-                                );
-                                if (picked != null && mounted) {
-                                  setState(() {
-                                    point = (lat: picked.lat, lng: picked.lng);
-                                    if (area.text.trim().isEmpty) {
-                                      area.text = picked.displayName;
-                                    }
-                                  });
-                                }
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: point == null
-                                      ? const Color(0xFFF7F7EF)
-                                      : mint,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: point == null ? line : green,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    IconTile(
-                                      point == null
-                                          ? Icons.add_location_alt_outlined
-                                          : Icons.check_circle_outline_rounded,
-                                      tone: point == null ? lilac : lime,
-                                      color: point == null ? ink : green,
-                                      size: 40,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            point == null
-                                                ? tr(
-                                                    context,
-                                                    'Pick area on map',
-                                                    'മാപ്പിൽ സ്ഥലം തിരഞ്ഞെടുക്കുക',
-                                                  )
-                                                : (area.text.trim().isNotEmpty
-                                                      ? area.text.trim()
-                                                      : tr(
-                                                          context,
-                                                          'Map pin selected',
-                                                          'മാപ്പ് പിൻ തിരഞ്ഞെടുത്തു',
-                                                        )),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 14,
-                                            ),
-                                          ),
-                                          Text(
-                                            point == null
-                                                ? tr(
-                                                    context,
-                                                    'Search a spot or drag the pin',
-                                                    'തിരയുക അല്ലെങ്കിൽ പിൻ നീക്കുക',
-                                                  )
-                                                : tr(
-                                                    context,
-                                                    'Tap to adjust map pin',
-                                                    'പിൻ മാറ്റാൻ ടാപ്പ് ചെയ്യുക',
-                                                  ),
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: muted,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Icon(
-                                      Icons.chevron_right_rounded,
-                                      color: muted,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: area,
-                              maxLength: 80,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(
-                                  Icons.location_city_outlined,
-                                ),
-                                labelText: tr(
-                                  context,
-                                  'Public area (everyone sees)',
-                                  'പൊതുവായ പ്രദേശം',
-                                ),
-                                hintText: tr(
-                                  context,
-                                  'e.g. Palarivattom, Kochi',
-                                  'ഉദാ: പാലാരിവട്ടം, കൊച്ചി',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            TextFormField(
-                              controller: place,
-                              maxLength: 150,
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(Icons.place_outlined),
-                                labelText: tr(
-                                  context,
-                                  'Exact meeting spot (joined members only)',
-                                  'കൃത്യമായ സ്ഥലം (അംഗങ്ങൾക്ക് മാത്രം)',
-                                ),
-                                hintText: tr(
-                                  context,
-                                  'e.g. Chai corner near Metro Gate 2',
-                                  'ഉദാ: മെട്രോ ഗേറ്റ് 2-ന് സമീപമുള്ള ചായക്കട',
-                                ),
-                              ),
-                            ),
-                            Text(
-                              tr(
-                                context,
-                                'Pick a public place like a café, park, or turf.',
-                                'ജനസാന്നിധ്യമുള്ള പൊതുസ്ഥലം തിരഞ്ഞെടുക്കുക.',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: muted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (step == 2) ...[
-                      Panel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const IconTile(
-                                  Icons.group_outlined,
-                                  tone: mint,
-                                  color: green,
-                                  size: 40,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        tr(
-                                          context,
-                                          'How many can join?',
-                                          'എത്ര പേർക്ക് ചേരാം?',
-                                        ),
-                                        style: const TextStyle(
-                                          fontFamily: displayFont,
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      Text(
-                                        tr(
-                                          context,
-                                          'Count yourself in the group size.',
-                                          'ഗ്രൂപ്പിന്റെ വലിപ്പത്തിൽ നിങ്ങളെയും ഉൾപ്പെടുത്തുക.',
-                                        ),
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          color: muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final preset in const [4, 6, 10])
-                                  PokamChip(
-                                    selected:
-                                        !capacityUnlimited && spots == preset,
-                                    label:
-                                        '$preset ${tr(context, 'people', 'പേർ')}',
-                                    onSelected: preset < minAllowedSpots
-                                        ? null
-                                        : () => setState(() {
-                                            capacityUnlimited = false;
-                                            spots = preset;
-                                            if (minParticipants > spots) {
-                                              minParticipants = spots;
-                                            }
-                                          }),
-                                  ),
-                                PokamChip(
-                                  selected: capacityUnlimited,
-                                  icon: Icons.all_inclusive_rounded,
-                                  label: tr(context, 'Unlimited', 'പരിധിയില്ല'),
-                                  onSelected: () =>
-                                      setState(() => capacityUnlimited = true),
-                                ),
-                              ],
-                            ),
-                            if (!capacityUnlimited) ...[
-                              const SizedBox(height: 14),
-                              const Divider(height: 1, color: line),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          tr(
-                                            context,
-                                            'Custom group size',
-                                            'ഇഷ്ടമുള്ള അംഗസംഖ്യ',
-                                          ),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        Text(
-                                          tr(
-                                            context,
-                                            'Includes you as host',
-                                            'നിങ്ങളുൾപ്പെടെ',
-                                          ),
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: muted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton.outlined(
-                                    tooltip: tr(
-                                      context,
-                                      'Fewer spots',
-                                      'കുറയ്ക്കുക',
-                                    ),
-                                    onPressed: spots <= minAllowedSpots
-                                        ? null
-                                        : () => setState(() {
-                                            spots--;
-                                            if (minParticipants > spots) {
-                                              minParticipants = spots;
-                                            }
-                                          }),
-                                    icon: const Icon(Icons.remove, size: 18),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    child: Text(
-                                      '$spots',
-                                      style: const TextStyle(
-                                        fontFamily: displayFont,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                  IconButton.outlined(
-                                    tooltip: tr(
-                                      context,
-                                      'More spots',
-                                      'കൂട്ടുക',
-                                    ),
-                                    onPressed: spots >= 500
-                                        ? null
-                                        : () => setState(() => spots++),
-                                    icon: const Icon(Icons.add, size: 18),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Panel(
-                        padding: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            ListTile(
-                              leading: const IconTile(
-                                Icons.tune_rounded,
-                                tone: lilac,
-                                size: 38,
-                              ),
-                              title: Text(
-                                tr(
-                                  context,
-                                  'More options (optional)',
-                                  'കൂടുതൽ ക്രമീകരണങ്ങൾ (നിർബന്ധമില്ല)',
-                                ),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              subtitle: Text(
-                                '${women ? tr(context, 'Women only', 'സ്ത്രീകൾക്ക് മാത്രം') : tr(context, 'Everyone', 'എല്ലാവർക്കും')}'
-                                '${capacityUnlimited ? '' : ' · ${tr(context, 'Min', 'കുറഞ്ഞത്')} $minParticipants'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: muted,
-                                ),
-                              ),
-                              trailing: Icon(
-                                showMoreOptions
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded,
-                              ),
-                              onTap: () => setState(
-                                () => showMoreOptions = !showMoreOptions,
-                              ),
-                            ),
-                            if (showMoreOptions) ...[
-                              const Divider(height: 1, color: line),
-                              if (!capacityUnlimited)
-                                ListTile(
-                                  leading: const Icon(Icons.people_outline),
-                                  title: Text(
-                                    tr(
-                                      context,
-                                      'Minimum to go ahead',
-                                      'കുറഞ്ഞ അംഗങ്ങൾ',
-                                    ),
-                                  ),
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      IconButton(
-                                        tooltip: tr(
-                                          context,
-                                          'Fewer minimum',
-                                          'കുറയ്ക്കുക',
-                                        ),
-                                        onPressed: minParticipants <= 2
-                                            ? null
-                                            : () => setState(
-                                                () => minParticipants--,
-                                              ),
-                                        icon: const Icon(Icons.remove),
-                                      ),
-                                      Text(
-                                        '$minParticipants',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      IconButton(
-                                        tooltip: tr(
-                                          context,
-                                          'More minimum',
-                                          'കൂട്ടുക',
-                                        ),
-                                        onPressed: minParticipants >= spots
-                                            ? null
-                                            : () => setState(
-                                                () => minParticipants++,
-                                              ),
-                                        icon: const Icon(Icons.add),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  10,
-                                  16,
-                                  12,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      tr(
-                                        context,
-                                        'Who can join',
-                                        'പങ്കെടുക്കാവുന്നവർ',
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Wrap(
-                                      spacing: 8,
-                                      children: [
-                                        PokamChip(
-                                          selected: eligibility == 'everyone',
-                                          label: tr(
-                                            context,
-                                            'Everyone',
-                                            'എല്ലാവർക്കും',
-                                          ),
-                                          onSelected: () => setState(
-                                            () => eligibility = 'everyone',
-                                          ),
-                                        ),
-                                        PokamChip(
-                                          selected: eligibility == 'women_only',
-                                          label: tr(
-                                            context,
-                                            'Women only',
-                                            'സ്ത്രീകൾക്ക് മാത്രം',
-                                          ),
-                                          onSelected: () => setState(
-                                            () => eligibility = 'women_only',
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (widget.privateNotes)
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    4,
-                                    16,
-                                    16,
-                                  ),
-                                  child: TextFormField(
-                                    controller: instructions,
-                                    maxLength: 400,
-                                    maxLines: 2,
-                                    decoration: InputDecoration(
-                                      labelText: tr(
-                                        context,
-                                        'Private meetup notes (optional)',
-                                        'സ്വകാര്യ കൂടിക്കാഴ്ചാ കുറിപ്പുകൾ (നിർബന്ധമില്ല)',
-                                      ),
-                                      helperText: tr(
-                                        context,
-                                        'For example, which entrance to use.',
-                                        'ഉദാഹരണത്തിന്, ഏത് പ്രവേശന കവാടം ഉപയോഗിക്കണം.',
-                                      ),
-                                      helperMaxLines: 2,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                    if (step == 3) ...[
-                      Text(
-                        visibility == 'unlisted'
-                            ? tr(context, 'Link preview', 'ലിങ്ക് പ്രിവ്യൂ')
-                            : tr(
-                                context,
-                                'Discover preview',
-                                'ഡിസ്കവർ പ്രിവ്യൂ',
-                              ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: muted,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Panel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title.text.trim(),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleLarge,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => setState(() => step = 0),
-                                  child: Text(tr(context, 'Edit', 'തിരുത്തുക')),
-                                ),
-                              ],
-                            ),
-                            Text(
-                              '${categoryName(context, category)} · ${area.text.trim()}',
-                            ),
-                            Text(
-                              '${planTime(context, start)} · $durationMinutes ${tr(context, 'min', 'മിനിറ്റ്')}',
-                            ),
-                            Text(
-                              '${planType == 'closed' ? tr(context, 'Approval required', 'അംഗീകാരം വേണം') : tr(context, 'Open plan', 'ഓപ്പൺ')} · '
-                              '${capacityUnlimited ? tr(context, 'Unlimited', 'പരിധിയില്ല') : '$spots ${tr(context, 'spots', 'ഇടങ്ങൾ')}'} · '
-                              '${costLabel(context, estimatedCost)}',
-                              style: const TextStyle(
-                                color: muted,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        tr(
-                          context,
-                          'Visible after joining',
-                          'ചേർന്നതിന് ശേഷം കാണാം',
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: muted,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Panel(
-                        tone: mint,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.lock_outline, color: green),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    place.text.trim(),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
-                                  ),
-                                ),
-                                TextButton(
-                                  onPressed: () => setState(() => step = 1),
-                                  child: Text(
-                                    tr(context, 'Edit place', 'സ്ഥലം മാറ്റുക'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (widget.privateNotes &&
-                                instructions.text.trim().isNotEmpty) ...[
-                              const SizedBox(height: 8),
-                              Text(instructions.text.trim()),
-                              TextButton(
-                                onPressed: () => setState(() {
-                                  step = 2;
-                                  showMoreOptions = true;
-                                }),
-                                child: Text(
-                                  tr(
-                                    context,
-                                    'Edit private notes',
-                                    'സ്വകാര്യ കുറിപ്പുകൾ മാറ്റുക',
-                                  ),
-                                ),
-                              ),
-                            ],
-                            Text(
-                              tr(
-                                context,
-                                'People see the area before joining. Exact spot and notes unlock once they join.',
-                                'ചേരുന്നതിന് മുമ്പ് പ്രദേശം കാണാം. ചേർന്നാൽ കൃത്യമായ സ്ഥലവും സ്വകാര്യ കുറിപ്പുകളും കാണാം.',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
               SafeArea(
                 top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  decoration: const BoxDecoration(
+                    color: _cpBg,
+                    border: Border(top: BorderSide(color: _cpBorder, width: 1)),
+                  ),
                   child: SizedBox(
+                    height: 52,
                     width: double.infinity,
                     child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _cpForest,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                       onPressed: busy ? null : nextStep,
-                      child: Text(
-                        step < 3
-                            ? tr(context, 'Continue', 'തുടരുക')
-                            : editing
-                            ? tr(
-                                context,
-                                'Save changes',
-                                'മാറ്റങ്ങൾ സംരക്ഷിക്കുക',
-                              )
-                            : tr(
-                                context,
-                                'Publish plan',
-                                'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക',
-                              ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            step < 3
+                                ? tr(context, 'Continue', 'തുടരുക')
+                                : editing
+                                ? tr(
+                                    context,
+                                    'Save changes',
+                                    'മാറ്റങ്ങൾ സംരക്ഷിക്കുക',
+                                  )
+                                : tr(
+                                    context,
+                                    'Publish plan',
+                                    'പ്ലാൻ പോസ്റ്റ് ചെയ്യുക',
+                                  ),
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (!busy) ...[
+                            const SizedBox(width: 8),
+                            const Icon(Icons.arrow_forward_rounded, size: 18),
+                          ],
+                        ],
                       ),
                     ),
                   ),
@@ -1354,6 +1958,7 @@ class PlanDetail extends StatefulWidget {
     this.safetyV2 = false,
     this.waitlistEnabled = false,
     this.privateNotes = false,
+    this.reviewEnabled = false,
     required this.contact,
     this.trustedContacts = const [],
     this.available = const [],
@@ -1365,6 +1970,7 @@ class PlanDetail extends StatefulWidget {
   final bool safetyV2;
   final bool waitlistEnabled;
   final bool privateNotes;
+  final bool reviewEnabled;
   final PokamData? contact;
   final List<PokamData> trustedContacts;
   final List<PokamData> available;
@@ -1449,6 +2055,7 @@ class _PlanDetailState extends State<PlanDetail> {
         builder: (_) => CreatePlan(
           repo: widget.repo,
           existing: plan,
+          approvalEnabled: widget.reviewEnabled,
           privateNotes: widget.privateNotes,
         ),
       ),
@@ -2061,11 +2668,20 @@ class _PlanDetailState extends State<PlanDetail> {
           IconButton(
             tooltip: tr(context, 'Share plan', 'പ്ലാൻ പങ്കിടുക'),
             onPressed: () {
-              const baseUrl = String.fromEnvironment(
-                'POKAM_SHARE_BASE_URL',
-                defaultValue: 'https://pokam.app/plan',
+              final base = Uri.tryParse(
+                const String.fromEnvironment('POKAM_SHARE_BASE_URL'),
               );
-              final link = '$baseUrl/${plan['id']}';
+              final link =
+                  base != null && base.scheme == 'https' && base.hasAuthority
+                  ? base.replace(
+                      pathSegments: [
+                        ...base.pathSegments.where(
+                          (segment) => segment.isNotEmpty,
+                        ),
+                        plan['id'] as String,
+                      ],
+                    )
+                  : null;
               final shortArea = formatShortArea(
                 plan['area_name'] as String? ?? '',
               );
@@ -2083,7 +2699,8 @@ class _PlanDetailState extends State<PlanDetail> {
                   '📅 $whenText\n'
                   '📍 $shortArea\n'
                   '👥 $spotsText · $costText\n\n'
-                  'Join on Pokam: $link';
+                  '${tr(context, 'Find this plan on Pokam', 'ഈ പ്ലാൻ പോകാമിൽ കണ്ടെത്തുക')}'
+                  '${link == null ? '' : '\n$link'}';
               showModalBottomSheet<void>(
                 context: context,
                 showDragHandle: true,
@@ -2095,7 +2712,11 @@ class _PlanDetailState extends State<PlanDetail> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          tr(sheet, 'Invite friends', 'സുഹൃത്തുക്കളെ ക്ഷണിക്കുക'),
+                          tr(
+                            sheet,
+                            'Invite friends',
+                            'സുഹൃത്തുക്കളെ ക്ഷണിക്കുക',
+                          ),
                           style: Theme.of(sheet).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 12),
@@ -2251,7 +2872,7 @@ class _PlanDetailState extends State<PlanDetail> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${categoryName(context, plan['category'] as String).toUpperCase()} · ${isClosedPlan ? tr(context, 'Approval required', 'അംഗീകാരം വേണം') : tr(context, 'Open plan', 'ഓപ്പൺ')}',
+                              categoryName(context, plan['category'] as String),
                               style: const TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
@@ -2261,6 +2882,11 @@ class _PlanDetailState extends State<PlanDetail> {
                             Text(
                               plan['title'] as String,
                               style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 5),
+                            meetupBadge(
+                              context,
+                              meetupPhase(plan, DateTime.now()),
                             ),
                           ],
                         ),
@@ -2297,13 +2923,11 @@ class _PlanDetailState extends State<PlanDetail> {
                     leading: CircleAvatar(
                       backgroundColor: lime,
                       child: Text(
-                        ((plan['host_name'] as String?) ?? 'P')
-                                .trim()
-                                .isEmpty
+                        ((plan['host_name'] as String?) ?? 'P').trim().isEmpty
                             ? 'P'
                             : (plan['host_name'] as String)
-                                .trim()[0]
-                                .toUpperCase(),
+                                  .trim()[0]
+                                  .toUpperCase(),
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
                           color: ink,
@@ -2347,6 +2971,14 @@ class _PlanDetailState extends State<PlanDetail> {
                       size: 20,
                     ),
                   ),
+                  if ((plan['host_bio'] as String?)?.trim().isNotEmpty ?? false)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text(plan['host_bio'] as String),
+                      ),
+                    ),
                   if (members.any((m) => m['status'] == 'approved')) ...[
                     const Divider(height: 12, color: line),
                     Builder(
@@ -2397,8 +3029,8 @@ class _PlanDetailState extends State<PlanDetail> {
                                                     .isEmpty
                                                 ? 'P'
                                                 : (shown[i]['name'] as String)
-                                                    .trim()[0]
-                                                    .toUpperCase(),
+                                                      .trim()[0]
+                                                      .toUpperCase(),
                                             style: const TextStyle(
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w800,
@@ -2441,9 +3073,7 @@ class _PlanDetailState extends State<PlanDetail> {
                     title: Text(
                       approved
                           ? plan['exact_place'] as String? ?? ''
-                          : formatShortArea(
-                              plan['area_name'] as String? ?? '',
-                            ),
+                          : formatShortArea(plan['area_name'] as String? ?? ''),
                     ),
                     subtitle: Text(
                       approved
@@ -2675,6 +3305,33 @@ class _PlanDetailState extends State<PlanDetail> {
               ),
               const SizedBox(height: 10),
             ],
+            if (widget.reviewEnabled &&
+                !host &&
+                !approved &&
+                !ended &&
+                plan['visibility'] != 'unlisted' &&
+                (status == null || plan['interested'] == true))
+              OutlinedButton.icon(
+                onPressed: busy
+                    ? null
+                    : () => act('set_interest', {
+                        'enabled': plan['interested'] != true,
+                      }),
+                icon: Icon(
+                  plan['interested'] == true
+                      ? Icons.bookmark
+                      : Icons.bookmark_border,
+                ),
+                label: Text(
+                  plan['interested'] == true
+                      ? tr(context, 'Remove interest', 'താൽപ്പര്യം നീക്കുക')
+                      : tr(
+                          context,
+                          'I’m interested',
+                          'എനിക്ക് താൽപ്പര്യമുണ്ട്',
+                        ),
+                ),
+              ),
             if (status == null && !ended) ...[
               FilledButton(
                 onPressed: busy || full ? null : () => act('join'),

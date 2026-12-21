@@ -100,6 +100,49 @@ class LocationService {
   );
   final _cache = <String, List<LocationResult>>{};
 
+  final recentMeetupAreas = <LocationResult>[];
+
+  void rememberMeetupArea(LocationResult area) {
+    final coarse = LocationResult(
+      lat: coarseCoordinate(area.lat),
+      lng: coarseCoordinate(area.lng),
+      displayName: area.locality.isNotEmpty
+          ? area.locality
+          : area.city.isNotEmpty
+          ? area.city
+          : area.displayName,
+      city: area.city,
+      locality: area.locality,
+      state: area.state,
+      country: area.country,
+    );
+    recentMeetupAreas.removeWhere(
+      (item) => item.lat == coarse.lat && item.lng == coarse.lng,
+    );
+    recentMeetupAreas.insert(0, coarse);
+    if (recentMeetupAreas.length > 3) recentMeetupAreas.removeLast();
+  }
+
+  List<LocationResult> publicSpots(double lat, double lng) {
+    double distanceSquared(LocationResult p) =>
+        (p.lat - lat) * (p.lat - lat) + (p.lng - lng) * (p.lng - lng);
+    final nearby =
+        _localPlaces
+            .where(
+              (p) =>
+                  [
+                    'Beach',
+                    'Stadium',
+                    'Marine Drive',
+                    'Metro Station',
+                  ].any(p.displayName.contains) &&
+                  distanceSquared(p) < .0144,
+            )
+            .toList()
+          ..sort((a, b) => distanceSquared(a).compareTo(distanceSquared(b)));
+    return nearby.take(3).toList();
+  }
+
   List<LocationResult> _localMatches(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return const [];
@@ -237,7 +280,10 @@ class LocationService {
       queryParameters: query,
     );
     final response = await http
-        .get(uri, headers: const {'User-Agent': 'Pokam/0.5 (Kochi local plans)'})
+        .get(
+          uri,
+          headers: const {'User-Agent': 'Pokam/0.5 (Kochi local plans)'},
+        )
         .timeout(const Duration(seconds: 6));
     if (response.statusCode != 200) {
       throw StateError('Place search unavailable.');

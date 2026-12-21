@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+<title>Nearby plans empty state</title>
+<g stroke-linecap="round" stroke-linejoin="round">
+<path d="M55 256c0-23 20-39 41-32 2-28 35-37 52-16 18-22 41-8 40 16 25-5 41 12 41 32H55zM432 256c1-22 19-33 37-27 3-31 33-43 50-16 14-12 35-4 38 15 20-4 33 10 32 28H432z" fill="#C4D9C3"/>
+<path d="M171 254c-10-26-7-50 5-53 12-2 14 28 14 41 12-22 26-30 33-23 7 7-4 22-19 35M454 254c-14-21-23-40-13-45 12-6 19 21 21 33 3-24 14-36 23-30 8 6 0 27-12 42" fill="#96B799"/>
+<path d="M123 197c48-35 69-38 110-5m175 0c40-35 73-35 111-5" stroke="#123C2E" stroke-width="4" stroke-dasharray="7 12"/>
+<path d="M146 124c0 21-28 50-28 50s-28-29-28-50a28 28 0 0156 0Z" fill="#D9FA70" stroke="#123C2E" stroke-width="4.5"/><circle cx="118" cy="124" r="8" fill="#FAF8EF" stroke="#123C2E" stroke-width="4"/>
+<path d="M553 136c0 21-28 50-28 50s-28-29-28-50a28 28 0 0156 0Z" fill="#D9FA70" stroke="#123C2E" stroke-width="4.5"/><circle cx="525" cy="136" r="8" fill="#FAF8EF" stroke="#123C2E" stroke-width="4"/>
+<circle cx="320" cy="70" r="19" fill="#E4EFE3" stroke="#123C2E" stroke-width="5"/>
+<circle cx="320" cy="172" r="101" fill="#E4EFE3" stroke="#123C2E" stroke-width="5"/>
+<circle cx="320" cy="172" r="84" fill="#FAF8EF" stroke="#123C2E" stroke-width="3"/>
+<path d="M320 98v11m74 63h-11m-63 74v-11m-74-63h11" stroke="#96B799" stroke-width="4"/>
+<path d="m362 130-29 56-55 29 29-56 55-29Z" fill="#D9FA70" stroke="#123C2E" stroke-width="5"/>
+<path d="m362 130-29 56-13-14 42-42Z" fill="#123C2E"/><circle cx="320" cy="172" r="7" fill="#FAF8EF" stroke="#123C2E" stroke-width="3"/>
+<path d="m239 57-9-15m-15 37-17-5m65-23V32" stroke="#123C2E" stroke-width="5"/>
+<path d="M194 264h36m180 0h80" stroke="#96B799" stroke-width="4"/>
+</g></svg>

@@ -321,6 +321,7 @@ class DemoRepository implements PokamRepository {
       final notifs = rows(state['notifications']);
       return {
         'profile': profile,
+        'meetup_review_enabled': true,
         'user_location': profile == null
             ? null
             : {
@@ -386,6 +387,8 @@ class DemoRepository implements PokamRepository {
               start.isAfter(now);
           return {
             ...plan,
+            'interested': (state['plan_interests'] as List? ?? const [])
+                .contains(plan['id']),
             'lifecycle_status': status,
             'duration_minutes': dur,
             'min_participants': minP,
@@ -450,6 +453,17 @@ class DemoRepository implements PokamRepository {
       }
 
       switch (action) {
+        case 'set_interest':
+          if (plan == null || host || !_upcoming(plan)) {
+            throw StateError('This plan cannot be saved.');
+          }
+          final saved = List<String>.from(
+            state['plan_interests'] as List? ?? [],
+          );
+          saved.remove(plan['id']);
+          if (data['enabled'] == true) saved.add(plan['id'] as String);
+          state['plan_interests'] = saved;
+          result = {'interested': data['enabled'] == true};
         case 'create':
           final start = DateTime.parse(data['starts_at'] as String);
           final now = DateTime.now();

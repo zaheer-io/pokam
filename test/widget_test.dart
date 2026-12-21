@@ -1,4 +1,5 @@
 import 'package:pokam/features/plans.dart';
+import 'package:pokam/features/discover.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pokam/core/ui.dart';
@@ -57,7 +58,7 @@ void main() {
     final repo = DemoRepository(prefs, onboarding: true);
     await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
     await tester.pumpAndSettle();
-    expect(find.text('Continue with your phone'), findsOneWidget);
+    expect(find.text('Let’s get going'), findsOneWidget);
     await tester.enterText(find.byType(TextField), '98765 43210');
     await tester.ensureVisible(find.text('Send code'));
     await tester.pumpAndSettle();
@@ -69,7 +70,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Verify code'));
     await tester.pumpAndSettle();
-    expect(find.text('Privacy and consent'), findsOneWidget);
+    expect(find.text('Your safety &\nprivacy first.'), findsOneWidget);
     expect(repo.phone, '+919876543210');
   });
 
@@ -580,12 +581,88 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose an activity'), findsOneWidget);
+    expect(find.text('Quick plan'), findsNothing);
+    expect(find.text('What’s the plan?'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Sunset chai');
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('Set the time and place'), findsOneWidget);
-    expect(find.text('Pick area on map'), findsOneWidget);
+    expect(find.text('When & where?'), findsOneWidget);
+    expect(find.text('Choose on map'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Onboarding shows gender choices without Prefer not to say and 18+ check',
+    (tester) async {
+      final repo = DemoRepository(prefs, onboarding: true);
+      await tester.pumpWidget(PokamApp(repo: repo, prefs: prefs));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '98765 43210');
+      await tester.ensureVisible(find.text('Send code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send code'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '123456');
+      await tester.ensureVisible(find.text('Verify code'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verify code'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Agree and continue'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agree and continue'));
+      await tester.pumpAndSettle();
+      expect(find.text('Woman'), findsOneWidget);
+      expect(find.text('Man'), findsOneWidget);
+      expect(find.text('Other'), findsOneWidget);
+      expect(find.text('Prefer not to say'), findsNothing);
+      expect(find.text('I confirm I am 18 years or older'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Discover offers an optional fallback within 25 km', (
+    tester,
+  ) async {
+    final home = await DemoRepository(prefs).run('home');
+    final center = LocationResult.fromPayload(home['user_location'])!;
+    final sample = rows(home['plans']).first;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Discover(
+            home: {
+              ...home,
+              'plans': [
+                {
+                  ...sample,
+                  'title': 'Within fallback',
+                  'lat': center.lat + .13,
+                  'lng': center.lng,
+                },
+                {
+                  ...sample,
+                  'title': 'Outside fallback',
+                  'lat': center.lat + .35,
+                  'lng': center.lng,
+                },
+              ],
+            },
+            open: (_) {},
+            create: (_) {},
+            availability: (_) {},
+            refresh: () async {},
+            chooseLocation: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Within fallback'), findsNothing);
+    final reveal = find.text('Show plans within 25 km');
+    await tester.ensureVisible(reveal);
+    await tester.pumpAndSettle();
+    await tester.tap(reveal);
+    await tester.pumpAndSettle();
+    expect(find.text('Within fallback'), findsOneWidget);
+    expect(find.text('Outside fallback'), findsNothing);
   });
 
   test('formatShortArea trims trailing state and country', () {
@@ -620,11 +697,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PokamChip(
-            label: 'Chai',
-            selected: true,
-            onSelected: () {},
-          ),
+          body: PokamChip(label: 'Chai', selected: true, onSelected: () {}),
         ),
       ),
     );
